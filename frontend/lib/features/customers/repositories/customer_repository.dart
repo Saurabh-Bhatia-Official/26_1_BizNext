@@ -55,20 +55,90 @@ class CustomerRepository {
     );
   }
 
-  Future<int> deleteCustomer(int id) async {
+  Future<int> deleteCustomer(int id, {int? businessId}) async {
+    if (businessId != null) {
+      final db = await _db.database;
+      return await db.delete(
+        AppConstants.tblCustomers,
+        where: 'id = ? AND business_id = ?',
+        whereArgs: [id, businessId],
+      );
+    }
     return await _db.delete(AppConstants.tblCustomers, id);
   }
 
-  Future<CustomerModel?> getCustomerById(int id) async {
+  Future<CustomerModel?> getCustomerById(int id, {int? businessId}) async {
+    final whereClause = businessId != null
+        ? 'WHERE c.id = ? AND c.business_id = ?'
+        : 'WHERE c.id = ?';
+    final args = businessId != null ? [id, businessId] : [id];
     final maps = await _db.rawQuery(
       '''
       SELECT c.*, ct.name as customer_type_name
       FROM ${AppConstants.tblCustomers} c
       LEFT JOIN ${AppConstants.tblCustomerTypes} ct ON c.customer_type_id = ct.id
-      WHERE c.id = ?
+      $whereClause
     ''',
-      [id],
+      args,
     );
     return maps.isNotEmpty ? CustomerModel.fromMap(maps.first) : null;
+  }
+
+  Future<List<CustomerModel>> searchCustomers(String query, int businessId) async {
+    final cleanQuery = query.trim();
+    if (cleanQuery.isEmpty) return getCustomers(businessId);
+    final pattern = '%$cleanQuery%';
+    final maps = await _db.rawQuery(
+      '''
+      SELECT c.*, ct.name as customer_type_name
+      FROM ${AppConstants.tblCustomers} c
+      LEFT JOIN ${AppConstants.tblCustomerTypes} ct ON c.customer_type_id = ct.id
+      WHERE c.business_id = ?
+        AND (c.name LIKE ? OR c.phone LIKE ? OR c.email LIKE ?)
+      ORDER BY c.name ASC
+    ''',
+      [businessId, pattern, pattern, pattern],
+    );
+    return maps.map((m) => CustomerModel.fromMap(m)).toList();
+  }
+
+  Future<List<CustomerModel>> filterCustomers(
+    int businessId, {
+    String? name,
+    String? phone,
+    String? email,
+    int? customerTypeId,
+  }) async {
+    final whereConditions = <String>['c.business_id = ?'];
+    final whereArgs = <dynamic>[businessId];
+
+    if (name != null && name.trim().isNotEmpty) {
+      whereConditions.add('c.name LIKE ?');
+      whereArgs.add('%${name.trim()}%');
+    }
+    if (phone != null && phone.trim().isNotEmpty) {
+      whereConditions.add('c.phone LIKE ?');
+      whereArgs.add('%${phone.trim()}%');
+    }
+    if (email != null && email.trim().isNotEmpty) {
+      whereConditions.add('c.email LIKE ?');
+      whereArgs.add('%${email.trim()}%');
+    }
+    if (customerTypeId != null) {
+      whereConditions.add('c.customer_type_id = ?');
+      whereArgs.add(customerTypeId);
+    }
+
+    final maps = await _db.rawQuery(
+      '''
+      SELECT c.*, ct.name as customer_type_name
+      FROM ${AppConstants.tblCustomers} c
+      LEFT JOIN ${AppConstants.tblCustomerTypes} ct ON c.customer_type_id = ct.id
+      WHERE ${whereConditions.join(' AND ')}
+      ORDER BY c.name ASC
+    ''',
+      whereArgs,
+    );
+    return maps.map((m) => CustomerModel.fromMap(m)).toList();
   }
 }

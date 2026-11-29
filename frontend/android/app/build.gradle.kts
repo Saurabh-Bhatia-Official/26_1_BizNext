@@ -7,7 +7,7 @@ plugins {
 
 android {
     namespace = "com.yourcompany.biz_next"
-    compileSdk = 36
+    compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
