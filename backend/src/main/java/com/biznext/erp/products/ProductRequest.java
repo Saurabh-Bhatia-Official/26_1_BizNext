@@ -7,7 +7,7 @@ public record ProductRequest(
         @NotNull @Positive Long businessId,
         @NotBlank @Size(max = 255) String productName,
         @Size(max = 128) String sku,
-        Long categoryId,
+        @Positive Long categoryId,
         @Size(max = 255) String brand,
         String description,
         @NotNull @DecimalMin("0.0") BigDecimal purchasePrice,

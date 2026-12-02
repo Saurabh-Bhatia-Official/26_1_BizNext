@@ -1,89 +1,69 @@
 package com.biznext.erp.offers;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Size;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
-import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 
 record OfferRequest(
-        @NotNull Long businessId,
-        @NotBlank String name,
-        @NotBlank String offerType,
-        @NotBlank String discountType,
-        Double discountValue,
-        Double minQty,
-        Double minAmount,
-        String applyTo,
-        Long targetId,
-        Double buyQty,
-        Double getQty,
+        @NotNull(message = "businessId is required.") @Positive(message = "businessId must be positive.") Long businessId,
+        @NotBlank(message = "Offer name is required.") @Size(max = 255) String name,
+        @NotBlank(message = "offerType is required.") @Size(max = 64) String offerType,
+        @NotBlank(message = "discountType is required.") @Size(max = 32) String discountType,
+        @DecimalMin(value = "0.0", message = "discountValue must not be negative.") Double discountValue,
+        @DecimalMin(value = "0.0", message = "minQty must not be negative.") Double minQty,
+        @DecimalMin(value = "0.0", message = "minAmount must not be negative.") Double minAmount,
+        @Size(max = 32) String applyTo,
+        @Positive(message = "targetId must be positive.") Long targetId,
+        @DecimalMin(value = "0.0", message = "buyQty must not be negative.") Double buyQty,
+        @DecimalMin(value = "0.0", message = "getQty must not be negative.") Double getQty,
         LocalDateTime startDate,
         LocalDateTime endDate,
         Boolean active,
-        String posterUrl,
-        String posterPublicId
+        @Size(max = 2000) String posterUrl,
+        @Size(max = 255) String posterPublicId
 ) {}
 
 @RestController
+@Validated
 @RequestMapping("/api/offers")
 class OfferController {
-    private final OfferRepository repository;
+    private final OfferService service;
 
-    OfferController(OfferRepository repository) { this.repository = repository; }
+    OfferController(OfferService service) {
+        this.service = service;
+    }
 
     @GetMapping
-    List<OfferEntity> list(@RequestParam Long businessId) {
-        return repository.findByBusinessIdOrderByCreatedAtDesc(businessId);
+    List<OfferEntity> list(@RequestParam @Positive Long businessId) {
+        return service.list(businessId);
     }
 
     @PostMapping
     ResponseEntity<OfferEntity> create(@Valid @RequestBody OfferRequest request) {
-        OfferEntity entity = new OfferEntity();
-        apply(entity, request);
-        return ResponseEntity.status(HttpStatus.CREATED).body(repository.save(entity));
+        return ResponseEntity.status(HttpStatus.CREATED).body(service.create(request));
     }
 
     @PutMapping("/{id}")
-    OfferEntity update(@PathVariable Long id, @RequestParam Long businessId,
+    OfferEntity update(@PathVariable @Positive Long id,
+                       @RequestParam @Positive Long businessId,
                        @Valid @RequestBody OfferRequest request) {
-        OfferEntity entity = repository.findByIdAndBusinessId(id, businessId)
-                .orElseThrow();
-        apply(entity, request);
-        return repository.save(entity);
+        return service.update(id, businessId, request);
     }
 
     @DeleteMapping("/{id}")
-    ResponseEntity<Void> delete(@PathVariable Long id,
-                                @RequestParam(required = false) Long businessId) {
-        OfferEntity entity = businessId == null
-                ? repository.findById(id).orElseThrow()
-                : repository.findByIdAndBusinessId(id, businessId).orElseThrow();
-        repository.delete(entity);
+    ResponseEntity<Void> delete(@PathVariable @Positive Long id,
+                                @RequestParam(required = false) @Positive Long businessId) {
+        service.delete(id, businessId);
         return ResponseEntity.noContent().build();
-    }
-
-    private static void apply(OfferEntity entity, OfferRequest request) {
-        entity.setBusinessId(request.businessId());
-        entity.setName(request.name());
-        entity.setOfferType(request.offerType());
-        entity.setDiscountType(request.discountType());
-        entity.setDiscountValue(request.discountValue() == null ? BigDecimal.ZERO : BigDecimal.valueOf(request.discountValue()));
-        entity.setMinQty(request.minQty() == null ? BigDecimal.ZERO : BigDecimal.valueOf(request.minQty()));
-        entity.setMinAmount(request.minAmount() == null ? BigDecimal.ZERO : BigDecimal.valueOf(request.minAmount()));
-        entity.setApplyTo(request.applyTo() == null ? "all" : request.applyTo());
-        entity.setTargetId(request.targetId());
-        entity.setBuyQty(request.buyQty() == null ? BigDecimal.ZERO : BigDecimal.valueOf(request.buyQty()));
-        entity.setGetQty(request.getQty() == null ? BigDecimal.ZERO : BigDecimal.valueOf(request.getQty()));
-        entity.setStartDate(request.startDate());
-        entity.setEndDate(request.endDate());
-        entity.setActive(request.active() == null || request.active());
-        entity.setPosterUrl(request.posterUrl());
-        entity.setPosterPublicId(request.posterPublicId());
     }
 }

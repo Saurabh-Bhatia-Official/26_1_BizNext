@@ -65,6 +65,7 @@ public class ProductService {
 
     @Transactional
     public ProductEntity create(ProductRequest request, MultipartFile image) {
+        validatePricing(request);
         validateCategory(request.businessId(), request.categoryId());
         validateSku(request.businessId(), request.sku(), null);
         CloudinaryProductStorage.UploadedImage uploaded = image == null || image.isEmpty()
@@ -86,6 +87,7 @@ public class ProductService {
     @Transactional
     public ProductEntity update(Long id, ProductRequest request, MultipartFile image, boolean removeImage) {
         ProductEntity existing = findProduct(request.businessId(), id);
+        validatePricing(request);
         validateCategory(request.businessId(), request.categoryId());
         validateSku(request.businessId(), request.sku(), id);
 
@@ -177,10 +179,12 @@ public class ProductService {
     @Transactional
     public ProductCategoryEntity updateCategory(Long businessId, Long id, ProductCategoryRequest request) {
         if (!businessId.equals(request.businessId())) {
-            throw new ApiException("Product category cannot be moved to another business.");
+            throw new ApiException("Access denied: product category cannot be moved to another business.", HttpStatus.FORBIDDEN);
         }
         ProductCategoryEntity category = categories.findByIdAndBusinessId(id, businessId)
-                .orElseThrow(() -> new ApiException("Product category not found.", HttpStatus.NOT_FOUND));
+                .orElseThrow(() -> categories.existsById(id)
+                        ? new ApiException("Access denied: product category does not belong to this business.", HttpStatus.FORBIDDEN)
+                        : new ApiException("Product category not found.", HttpStatus.NOT_FOUND));
         String name = request.name().trim();
         if (!category.getName().equalsIgnoreCase(name)
                 && categories.existsByBusinessIdAndNameIgnoreCase(businessId, name)) {
@@ -194,7 +198,9 @@ public class ProductService {
     public void deleteCategory(Long businessId, Long id) {
         requireBusinessId(businessId);
         ProductCategoryEntity category = categories.findByIdAndBusinessId(id, businessId)
-                .orElseThrow(() -> new ApiException("Product category not found.", HttpStatus.NOT_FOUND));
+                .orElseThrow(() -> categories.existsById(id)
+                        ? new ApiException("Access denied: product category does not belong to this business.", HttpStatus.FORBIDDEN)
+                        : new ApiException("Product category not found.", HttpStatus.NOT_FOUND));
         if (products.existsByBusinessIdAndCategoryId(businessId, id)) {
             throw new ApiException("This category cannot be deleted while products use it.", HttpStatus.CONFLICT);
         }
@@ -203,11 +209,30 @@ public class ProductService {
 
     private ProductEntity findProduct(Long businessId, Long id) {
         return products.findByIdAndBusinessId(id, businessId)
-                .orElseThrow(() -> new ApiException("Product not found.", HttpStatus.NOT_FOUND));
+                .orElseThrow(() -> products.existsById(id)
+                        ? new ApiException("Access denied: product does not belong to this business.", HttpStatus.FORBIDDEN)
+                        : new ApiException("Product not found.", HttpStatus.NOT_FOUND));
+    }
+
+    private void validatePricing(ProductRequest request) {
+        if (request.minSellingPrice() != null && request.sellingPrice() != null
+                && request.minSellingPrice().compareTo(java.math.BigDecimal.ZERO) > 0
+                && request.sellingPrice().compareTo(java.math.BigDecimal.ZERO) > 0
+                && request.minSellingPrice().compareTo(request.sellingPrice()) > 0) {
+            throw new ApiException("Minimum selling price cannot exceed selling price.");
+        }
+        if (request.mrp() != null && request.sellingPrice() != null
+                && request.mrp().compareTo(java.math.BigDecimal.ZERO) > 0
+                && request.sellingPrice().compareTo(request.mrp()) > 0) {
+            throw new ApiException("Selling price cannot exceed MRP.");
+        }
     }
 
     private void validateCategory(Long businessId, Long categoryId) {
         if (categoryId != null && categories.findByIdAndBusinessId(categoryId, businessId).isEmpty()) {
+            if (categories.existsById(categoryId)) {
+                throw new ApiException("Access denied: product category does not belong to this business.", HttpStatus.FORBIDDEN);
+            }
             throw new ApiException("Product category not found.", HttpStatus.BAD_REQUEST);
         }
     }

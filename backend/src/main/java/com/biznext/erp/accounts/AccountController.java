@@ -1,12 +1,15 @@
 package com.biznext.erp.accounts;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Positive;
 import org.springframework.http.ResponseEntity;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
 @RestController
+@Validated
 @RequestMapping("/api/accounts")
 public class AccountController {
     private final AccountService service;
@@ -16,7 +19,7 @@ public class AccountController {
     }
 
     @GetMapping
-    public List<AccountResponse> getAccounts(@RequestParam Long businessId) {
+    public List<AccountResponse> getAccounts(@RequestParam @Positive Long businessId) {
         return service.getAccounts(businessId);
     }
 
@@ -26,15 +29,15 @@ public class AccountController {
     }
 
     @PutMapping("/{id}")
-    public AccountResponse updateAccount(@PathVariable Long id,
-                                         @RequestParam Long businessId,
+    public AccountResponse updateAccount(@PathVariable @Positive Long id,
+                                         @RequestParam @Positive Long businessId,
                                          @Valid @RequestBody AccountRequest request) {
         return service.updateAccount(businessId, id, request);
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> deleteAccount(@PathVariable Long id,
-                                              @RequestParam Long businessId) {
+    public ResponseEntity<Void> deleteAccount(@PathVariable @Positive Long id,
+                                              @RequestParam @Positive Long businessId) {
         service.deleteAccount(businessId, id);
         return ResponseEntity.noContent().build();
     }

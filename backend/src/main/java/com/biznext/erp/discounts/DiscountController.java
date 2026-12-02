@@ -1,89 +1,53 @@
 package com.biznext.erp.discounts;
 
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.transaction.annotation.Transactional;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Positive;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Map;
 
 @RestController
+@Validated
 @RequestMapping("/api")
 public class DiscountController {
-    private final JdbcTemplate jdbc;
+    private final DiscountService service;
 
-    public DiscountController(JdbcTemplate jdbc) { this.jdbc = jdbc; }
+    public DiscountController(DiscountService service) {
+        this.service = service;
+    }
 
     @GetMapping("/customer-discounts")
-    public Map<String, Object> getCustomer(@RequestParam Long businessId,
-                                           @RequestParam Long customerId) {
-        try {
-            return jdbc.queryForMap(
-                    "SELECT * FROM customer_discounts WHERE business_id = ? AND customer_id = ?",
-                    businessId, customerId);
-        } catch (org.springframework.dao.EmptyResultDataAccessException exception) {
-            return Map.of();
-        }
+    public Map<String, Object> getCustomer(@RequestParam @Positive Long businessId,
+                                           @RequestParam @Positive Long customerId) {
+        return service.getCustomer(businessId, customerId);
     }
 
     @PutMapping("/customer-discounts")
-    @Transactional
-    public Map<String, Object> upsertCustomer(@RequestBody Map<String, Object> request) {
-        Long businessId = ((Number) request.get("businessId")).longValue();
-        Long customerId = ((Number) request.get("customerId")).longValue();
-        jdbc.update(
-                "INSERT INTO customer_discounts (business_id, customer_id, discount_percentage, discount_amount, is_active) "
-                        + "VALUES (?, ?, ?, ?, ?) "
-                        + "ON CONFLICT (business_id, customer_id) DO UPDATE SET "
-                        + "discount_percentage = EXCLUDED.discount_percentage, "
-                        + "discount_amount = EXCLUDED.discount_amount, is_active = EXCLUDED.is_active",
-                businessId, customerId,
-                request.getOrDefault("discountPercentage", 0),
-                request.getOrDefault("discountAmount", 0),
-                request.getOrDefault("active", true));
-        return jdbc.queryForMap(
-                "SELECT * FROM customer_discounts WHERE business_id = ? AND customer_id = ?",
-                businessId, customerId);
+    public Map<String, Object> upsertCustomer(@Valid @RequestBody CustomerDiscountRequest request) {
+        return service.upsertCustomer(request);
     }
 
     @DeleteMapping("/customer-discounts/{id}")
-    public void deleteCustomer(@PathVariable Long id) {
-        jdbc.update("DELETE FROM customer_discounts WHERE id = ?", id);
+    public void deleteCustomer(@PathVariable @Positive Long id,
+                               @RequestParam(required = false) @Positive Long businessId) {
+        service.deleteCustomer(id, businessId);
     }
 
     @GetMapping("/product-discounts")
-    public Map<String, Object> getProduct(@RequestParam Long businessId,
-                                          @RequestParam Long productId) {
-        try {
-            return jdbc.queryForMap(
-                    "SELECT * FROM product_discounts WHERE business_id = ? AND product_id = ?",
-                    businessId, productId);
-        } catch (org.springframework.dao.EmptyResultDataAccessException exception) {
-            return Map.of();
-        }
+    public Map<String, Object> getProduct(@RequestParam @Positive Long businessId,
+                                          @RequestParam @Positive Long productId) {
+        return service.getProduct(businessId, productId);
     }
 
     @PutMapping("/product-discounts")
-    @Transactional
-    public Map<String, Object> upsertProduct(@RequestBody Map<String, Object> request) {
-        Long businessId = ((Number) request.get("businessId")).longValue();
-        Long productId = ((Number) request.get("productId")).longValue();
-        jdbc.update(
-                "INSERT INTO product_discounts (business_id, product_id, discount_percentage, discount_amount, is_active) "
-                        + "VALUES (?, ?, ?, ?, ?) "
-                        + "ON CONFLICT (business_id, product_id) DO UPDATE SET "
-                        + "discount_percentage = EXCLUDED.discount_percentage, "
-                        + "discount_amount = EXCLUDED.discount_amount, is_active = EXCLUDED.is_active",
-                businessId, productId,
-                request.getOrDefault("discountPercentage", 0),
-                request.getOrDefault("discountAmount", 0),
-                request.getOrDefault("active", true));
-        return jdbc.queryForMap(
-                "SELECT * FROM product_discounts WHERE business_id = ? AND product_id = ?",
-                businessId, productId);
+    public Map<String, Object> upsertProduct(@Valid @RequestBody ProductDiscountRequest request) {
+        return service.upsertProduct(request);
     }
 
     @DeleteMapping("/product-discounts/{id}")
-    public void deleteProduct(@PathVariable Long id) {
-        jdbc.update("DELETE FROM product_discounts WHERE id = ?", id);
+    public void deleteProduct(@PathVariable @Positive Long id,
+                              @RequestParam(required = false) @Positive Long businessId) {
+        service.deleteProduct(id, businessId);
     }
 }

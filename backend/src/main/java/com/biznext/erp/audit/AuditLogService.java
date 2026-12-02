@@ -47,6 +47,9 @@ public class AuditLogService {
     }
 
     public List<AuditLogResponse> getByDate(Long businessId, LocalDateTime from, LocalDateTime to) {
+        if (from.isAfter(to)) {
+            throw new ApiException("'from' timestamp must not be after 'to' timestamp.", HttpStatus.BAD_REQUEST);
+        }
         return repository.findByBusinessIdAndCreatedAtBetweenOrderByCreatedAtDesc(businessId, from, to)
                 .stream().map(AuditLogResponse::fromEntity).toList();
     }

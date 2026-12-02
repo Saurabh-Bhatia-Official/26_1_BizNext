@@ -1,6 +1,9 @@
 package com.biznext.erp.inventory;
 
 import com.biznext.erp.ApiException;
+import com.biznext.erp.products.ProductEntity;
+import com.biznext.erp.products.ProductRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
@@ -11,9 +14,16 @@ import java.util.List;
 @Service
 public class InventoryMovementService {
     private final InventoryMovementRepository repository;
+    private final ProductRepository productRepository;
 
     public InventoryMovementService(InventoryMovementRepository repository) {
+        this(repository, null);
+    }
+
+    @Autowired
+    public InventoryMovementService(InventoryMovementRepository repository, ProductRepository productRepository) {
         this.repository = repository;
+        this.productRepository = productRepository;
     }
 
     public InventoryMovementResponse createMovement(InventoryMovementRequest request) {
@@ -79,6 +89,16 @@ public class InventoryMovementService {
         }
         if (request.quantity() == null || request.quantity() <= 0) {
             throw new ApiException("Quantity must be greater than zero.", HttpStatus.BAD_REQUEST);
+        }
+        if (request.unitCost() != null && request.unitCost() < 0) {
+            throw new ApiException("Unit cost must not be negative.", HttpStatus.BAD_REQUEST);
+        }
+        if (productRepository != null) {
+            ProductEntity product = productRepository.findById(request.productId())
+                    .orElseThrow(() -> new ApiException("Product not found.", HttpStatus.NOT_FOUND));
+            if (!request.businessId().equals(product.getBusinessId())) {
+                throw new ApiException("Access denied: product does not belong to this business.", HttpStatus.FORBIDDEN);
+            }
         }
         if (request.movementType() == InventoryMovementType.STOCK_OUT
                 || request.movementType() == InventoryMovementType.RETURN_OUT

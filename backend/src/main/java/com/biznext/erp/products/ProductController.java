@@ -1,6 +1,7 @@
 package com.biznext.erp.products;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Positive;
 import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -23,9 +24,9 @@ public class ProductController {
 
     @GetMapping
     public ProductPageResponse getProducts(
-            @RequestParam Long businessId,
+            @RequestParam @Positive Long businessId,
             @RequestParam(required = false) String q,
-            @RequestParam(required = false) Long categoryId,
+            @RequestParam(required = false) @Positive Long categoryId,
             @RequestParam(required = false) String brand,
             @RequestParam(required = false) String status,
             @RequestParam(defaultValue = "false") boolean lowStock,
@@ -39,9 +40,9 @@ public class ProductController {
 
     @GetMapping("/search")
     public ProductPageResponse searchProducts(
-            @RequestParam Long businessId,
+            @RequestParam @Positive Long businessId,
             @RequestParam String q,
-            @RequestParam(required = false) Long categoryId,
+            @RequestParam(required = false) @Positive Long categoryId,
             @RequestParam(required = false) String brand,
             @RequestParam(required = false) String status,
             @RequestParam(defaultValue = "0") int page,
@@ -54,8 +55,8 @@ public class ProductController {
 
     @GetMapping("/category/{categoryId}")
     public ProductPageResponse getByCategory(
-            @RequestParam Long businessId,
-            @PathVariable Long categoryId,
+            @RequestParam @Positive Long businessId,
+            @PathVariable @Positive Long categoryId,
             @RequestParam(required = false) String q,
             @RequestParam(required = false) String brand,
             @RequestParam(required = false) String status,
@@ -69,8 +70,8 @@ public class ProductController {
 
     @GetMapping("/low-stock")
     public ProductPageResponse getLowStock(
-            @RequestParam Long businessId,
-            @RequestParam(required = false) Long categoryId,
+            @RequestParam @Positive Long businessId,
+            @RequestParam(required = false) @Positive Long categoryId,
             @RequestParam(required = false) String brand,
             @RequestParam(required = false) String status,
             @RequestParam(defaultValue = "0") int page,
@@ -82,7 +83,7 @@ public class ProductController {
     }
 
     @GetMapping("/categories")
-    public List<ProductCategoryResponse> getCategories(@RequestParam Long businessId) {
+    public List<ProductCategoryResponse> getCategories(@RequestParam @Positive Long businessId) {
         return productService.getCategories(businessId).stream().map(ProductCategoryResponse::from).toList();
     }
 
@@ -95,20 +96,20 @@ public class ProductController {
 
     @PutMapping("/categories/{id}")
     public ProductCategoryResponse updateCategory(
-            @PathVariable Long id,
-            @RequestParam Long businessId,
+            @PathVariable @Positive Long id,
+            @RequestParam @Positive Long businessId,
             @Valid @RequestBody ProductCategoryRequest request) {
         return ProductCategoryResponse.from(productService.updateCategory(businessId, id, request));
     }
 
     @DeleteMapping("/categories/{id}")
-    public ResponseEntity<Void> deleteCategory(@PathVariable Long id, @RequestParam Long businessId) {
+    public ResponseEntity<Void> deleteCategory(@PathVariable @Positive Long id, @RequestParam @Positive Long businessId) {
         productService.deleteCategory(businessId, id);
         return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/{id}")
-    public ProductResponse getProduct(@PathVariable Long id, @RequestParam Long businessId) {
+    public ProductResponse getProduct(@PathVariable @Positive Long id, @RequestParam @Positive Long businessId) {
         return ProductResponse.from(productService.getProduct(businessId, id));
     }
 
@@ -122,7 +123,7 @@ public class ProductController {
 
     @PutMapping(value = "/{id}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ProductResponse updateProduct(
-            @PathVariable Long id,
+            @PathVariable @Positive Long id,
             @Valid @RequestPart("product") ProductRequest request,
             @RequestPart(value = "image", required = false) MultipartFile image,
             @RequestParam(defaultValue = "false") boolean removeImage) {
@@ -130,19 +131,19 @@ public class ProductController {
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> deleteProduct(@PathVariable Long id, @RequestParam Long businessId) {
+    public ResponseEntity<Void> deleteProduct(@PathVariable @Positive Long id, @RequestParam @Positive Long businessId) {
         productService.delete(businessId, id);
         return ResponseEntity.noContent().build();
     }
 
     @PatchMapping("/{id}/status")
-    public ProductResponse updateStatus(@PathVariable Long id, @RequestParam Long businessId,
+    public ProductResponse updateStatus(@PathVariable @Positive Long id, @RequestParam @Positive Long businessId,
                                         @Valid @RequestBody ProductStatusRequest request) {
         return ProductResponse.from(productService.updateStatus(businessId, id, request));
     }
 
     @PatchMapping("/{id}/stock")
-    public ProductResponse adjustStock(@PathVariable Long id,
+    public ProductResponse adjustStock(@PathVariable @Positive Long id,
                                        @Valid @RequestBody ProductStockAdjustmentRequest request) {
         return ProductResponse.from(productService.adjustStock(id, request));
     }

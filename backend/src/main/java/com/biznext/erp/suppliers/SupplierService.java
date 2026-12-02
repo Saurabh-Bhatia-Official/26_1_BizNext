@@ -26,8 +26,12 @@ public class SupplierService {
     }
 
     public SupplierEntity getSupplier(Long businessId, Long id) {
-        return repository.findByIdAndBusinessId(id, businessId)
+        SupplierEntity entity = repository.findById(id)
                 .orElseThrow(() -> new ApiException("Supplier not found.", HttpStatus.NOT_FOUND));
+        if (!businessId.equals(entity.getBusinessId())) {
+            throw new ApiException("Access denied: supplier does not belong to this business.", HttpStatus.FORBIDDEN);
+        }
+        return entity;
     }
 
     @Transactional
@@ -45,9 +49,14 @@ public class SupplierService {
     public SupplierEntity update(Long businessId, Long id, SupplierRequest request) {
         validate(request);
         if (!businessId.equals(request.businessId())) {
-            throw new ApiException("Business ID mismatch.", HttpStatus.BAD_REQUEST);
+            throw new ApiException("Access denied: supplier cannot be moved to another business.", HttpStatus.FORBIDDEN);
         }
         SupplierEntity entity = getSupplier(businessId, id);
+        String trimmedName = request.name().trim();
+        if (!trimmedName.equalsIgnoreCase(entity.getName())
+                && repository.existsByBusinessIdAndNameIgnoreCase(businessId, trimmedName)) {
+            throw new ApiException("A supplier with this name already exists.", HttpStatus.CONFLICT);
+        }
         apply(entity, request);
         return repository.save(entity);
     }
@@ -74,10 +83,10 @@ public class SupplierService {
     private void apply(SupplierEntity entity, SupplierRequest request) {
         entity.setBusinessId(request.businessId());
         entity.setName(request.name().trim());
-        entity.setPhone(request.phone());
-        entity.setEmail(request.email());
-        entity.setAddress(request.address());
-        entity.setGstNumber(request.gstNumber());
+        entity.setPhone(request.phone() == null || request.phone().isBlank() ? null : request.phone().trim());
+        entity.setEmail(request.email() == null || request.email().isBlank() ? null : request.email().trim());
+        entity.setAddress(request.address() == null || request.address().isBlank() ? null : request.address().trim());
+        entity.setGstNumber(request.gstNumber() == null || request.gstNumber().isBlank() ? null : request.gstNumber().trim());
         entity.setBalance(request.balance() == null ? BigDecimal.ZERO : BigDecimal.valueOf(request.balance()));
         entity.setActive(request.active() == null || request.active());
     }

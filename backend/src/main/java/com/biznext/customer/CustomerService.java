@@ -1,11 +1,15 @@
 package com.biznext.customer;
 
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 @Service
@@ -14,13 +18,23 @@ public class CustomerService {
     private final CustomerRepository customerRepository;
     private final SalesRepository salesRepository;
     private final LedgerRepository ledgerRepository;
+    private final JdbcTemplate jdbc;
 
     public CustomerService(CustomerRepository customerRepository,
-                          SalesRepository salesRepository,
-                          LedgerRepository ledgerRepository) {
+                           SalesRepository salesRepository,
+                           LedgerRepository ledgerRepository) {
+        this(customerRepository, salesRepository, ledgerRepository, null);
+    }
+
+    @Autowired
+    public CustomerService(CustomerRepository customerRepository,
+                           SalesRepository salesRepository,
+                           LedgerRepository ledgerRepository,
+                           JdbcTemplate jdbc) {
         this.customerRepository = customerRepository;
         this.salesRepository = salesRepository;
         this.ledgerRepository = ledgerRepository;
+        this.jdbc = jdbc;
     }
 
     public Page<CustomerResponse> getAllCustomers(Long businessId, Pageable pageable) {
@@ -30,7 +44,9 @@ public class CustomerService {
     public CustomerResponse getCustomerById(Long businessId, Long id) {
         return customerRepository.findByIdAndBusinessId(id, businessId)
                 .map(CustomerResponse::fromEntity)
-                .orElseThrow(() -> new CustomerApiException("Customer not found.", HttpStatus.NOT_FOUND));
+                .orElseThrow(() -> customerRepository.existsById(id)
+                        ? new CustomerApiException("Access denied: customer does not belong to this business.", HttpStatus.FORBIDDEN)
+                        : new CustomerApiException("Customer not found.", HttpStatus.NOT_FOUND));
     }
 
     public Page<CustomerResponse> searchCustomers(Long businessId, String query, Pageable pageable) {
@@ -76,7 +92,9 @@ public class CustomerService {
     @Transactional
     public CustomerResponse updateCustomer(Long id, CustomerRequest request) {
         CustomerEntity existing = customerRepository.findByIdAndBusinessId(id, request.businessId())
-            .orElseThrow(() -> new CustomerApiException("Customer not found.", HttpStatus.NOT_FOUND));
+            .orElseThrow(() -> customerRepository.existsById(id)
+                    ? new CustomerApiException("Access denied: customer does not belong to this business.", HttpStatus.FORBIDDEN)
+                    : new CustomerApiException("Customer not found.", HttpStatus.NOT_FOUND));
 
         validateCustomer(request, id);
 
@@ -95,7 +113,9 @@ public class CustomerService {
     @Transactional
     public void deleteCustomer(Long businessId, Long customerId) {
         CustomerEntity existing = customerRepository.findByIdAndBusinessId(customerId, businessId)
-            .orElseThrow(() -> new CustomerApiException("Customer not found.", HttpStatus.NOT_FOUND));
+            .orElseThrow(() -> customerRepository.existsById(customerId)
+                    ? new CustomerApiException("Access denied: customer does not belong to this business.", HttpStatus.FORBIDDEN)
+                    : new CustomerApiException("Customer not found.", HttpStatus.NOT_FOUND));
 
         boolean hasSales = salesRepository.existsByBusinessIdAndCustomerId(businessId, customerId);
         boolean hasLedger = ledgerRepository.existsByBusinessIdAndEntityTypeAndEntityId(
@@ -137,6 +157,18 @@ public class CustomerService {
         if (duplicate.isPresent() && (ignoreId == null || !duplicate.get().getId().equals(ignoreId))) {
             throw new CustomerApiException("A customer with this mobile number already exists for this business.",
                 HttpStatus.CONFLICT);
+        }
+
+        if (jdbc != null && request.customerTypeId() != null) {
+            List<Map<String, Object>> rows = jdbc.queryForList(
+                    "SELECT id, business_id FROM customer_types WHERE id = ?", request.customerTypeId());
+            if (rows.isEmpty()) {
+                throw new CustomerApiException("Customer type not found.", HttpStatus.NOT_FOUND);
+            }
+            if (!request.businessId().equals(((Number) rows.get(0).get("business_id")).longValue())) {
+                throw new CustomerApiException("Access denied: customer type does not belong to this business.",
+                        HttpStatus.FORBIDDEN);
+            }
         }
     }
 

@@ -52,6 +52,17 @@ public class JournalEntryService {
             throw new ApiException("At least one journal line is required.", HttpStatus.BAD_REQUEST);
         }
 
+        for (JournalLineRequest line : request.lines()) {
+            double debit = line.debit() == null ? 0.0 : line.debit();
+            double credit = line.credit() == null ? 0.0 : line.credit();
+            if (debit > 0.0 && credit > 0.0) {
+                throw new ApiException("A journal line cannot have both positive debit and positive credit.", HttpStatus.BAD_REQUEST);
+            }
+            if (debit <= 0.0 && credit <= 0.0) {
+                throw new ApiException("Each journal line must have either a positive debit or a positive credit.", HttpStatus.BAD_REQUEST);
+            }
+        }
+
         double totalDebit = request.lines().stream().mapToDouble(l -> l.debit() == null ? 0.0 : l.debit()).sum();
         double totalCredit = request.lines().stream().mapToDouble(l -> l.credit() == null ? 0.0 : l.credit()).sum();
         if (Math.abs(totalDebit - totalCredit) > 0.0001) {
@@ -60,7 +71,7 @@ public class JournalEntryService {
 
         JournalEntryEntity entry = new JournalEntryEntity();
         entry.setBusinessId(request.businessId());
-        entry.setDescription(request.description());
+        entry.setDescription(request.description().trim());
         entry.setReferenceType(request.referenceType());
         entry.setReferenceId(request.referenceId());
         entry.setCreatedBy(request.createdBy());
@@ -69,8 +80,14 @@ public class JournalEntryService {
 
         List<JournalEntryLineEntity> lines = new ArrayList<>();
         for (JournalLineRequest line : request.lines()) {
-            if (!accountRepository.existsById(line.accountId())) {
-                throw new ApiException("Account not found with id " + line.accountId(), HttpStatus.NOT_FOUND);
+            AccountEntity account = accountRepository.findById(line.accountId())
+                    .orElseThrow(() -> new ApiException("Account not found with id " + line.accountId(), HttpStatus.NOT_FOUND));
+            if (!request.businessId().equals(account.getBusinessId())) {
+                throw new ApiException("Access denied: account " + line.accountId() + " does not belong to this business.",
+                        HttpStatus.FORBIDDEN);
+            }
+            if (!Boolean.TRUE.equals(account.getActive())) {
+                throw new ApiException("Account " + line.accountId() + " is inactive.", HttpStatus.BAD_REQUEST);
             }
             JournalEntryLineEntity entityLine = new JournalEntryLineEntity(entry, line.accountId(), line.description(), line.debit(), line.credit());
             lines.add(entityLine);
