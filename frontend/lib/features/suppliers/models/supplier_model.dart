@@ -68,26 +68,31 @@ class SupplierModel {
   }
 
   factory SupplierModel.fromMap(Map<String, dynamic> map) {
+    final activeRaw = map['is_active'];
+    final isActive = activeRaw is bool
+        ? activeRaw
+        : ((activeRaw as num?)?.toInt() ?? 1) == 1;
+    final createdRaw = map['created_at']?.toString();
     return SupplierModel(
-      id: map['id'],
-      businessId: map['business_id'] ?? 1,
-      name: map['name'] ?? '',
-      companyName: map['company_name'],
-      phone: map['phone'],
-      email: map['email'],
-      address: map['address'],
-      state: map['state'],
-      gstNumber: map['gst_number'],
-      pan: map['pan'],
-      contactPerson: map['contact_person'],
-      paymentTerms: map['payment_terms'],
+      id: (map['id'] as num?)?.toInt(),
+      businessId: (map['business_id'] as num?)?.toInt() ?? 1,
+      name: map['name']?.toString() ?? '',
+      companyName: map['company_name']?.toString(),
+      phone: map['phone']?.toString(),
+      email: map['email']?.toString(),
+      address: map['address']?.toString(),
+      state: map['state']?.toString(),
+      gstNumber: map['gst_number']?.toString(),
+      pan: map['pan']?.toString(),
+      contactPerson: map['contact_person']?.toString(),
+      paymentTerms: map['payment_terms']?.toString(),
       creditLimit: (map['credit_limit'] as num?)?.toDouble() ?? 0.0,
       openingBalance: (map['opening_balance'] as num?)?.toDouble() ?? 0.0,
       balance: (map['balance'] as num?)?.toDouble() ?? 0.0,
-      bankDetails: map['bank_details'],
-      notes: map['notes'],
-      isActive: (map['is_active'] as int? ?? 1) == 1,
-      createdAt: map['created_at'] != null ? DateTime.parse(map['created_at']) : DateTime.now(),
+      bankDetails: map['bank_details']?.toString(),
+      notes: map['notes']?.toString(),
+      isActive: isActive,
+      createdAt: createdRaw != null ? (DateTime.tryParse(createdRaw) ?? DateTime.now()) : DateTime.now(),
     );
   }
 

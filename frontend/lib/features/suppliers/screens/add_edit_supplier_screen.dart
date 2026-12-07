@@ -2,6 +2,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/providers/notification_provider.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../models/supplier_model.dart';
@@ -32,6 +33,7 @@ class _AddEditSupplierScreenState extends ConsumerState<AddEditSupplierScreen> {
   late final TextEditingController _openingBalanceCtrl;
   late final TextEditingController _bankDetailsCtrl;
   late final TextEditingController _notesCtrl;
+  bool _isSaving = false;
 
   bool get isEditing => widget.supplier != null;
 
@@ -187,6 +189,15 @@ class _AddEditSupplierScreenState extends ConsumerState<AddEditSupplierScreen> {
   label: 'Email Address',
   hint: 'orders@supplier.com',
   icon: Icons.email_rounded,
+  keyboardType: TextInputType.emailAddress,
+  validator: (value) {
+    final email = value?.trim() ?? '';
+    if (email.isEmpty) return null;
+    if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email)) {
+      return 'Enter a valid email address';
+    }
+    return null;
+  },
 ),
                               ],
                             ),
@@ -207,12 +218,43 @@ class _AddEditSupplierScreenState extends ConsumerState<AddEditSupplierScreen> {
   label: 'GSTIN / Tax ID',
   hint: '15-digit GST Number',
   icon: Icons.tag_rounded,
+  maxLength: 15,
+  textCapitalization: TextCapitalization.characters,
+  inputFormatters: [
+    FilteringTextInputFormatter.allow(RegExp(r'[a-zA-Z0-9]')),
+    _SupplierUpperCaseTextFormatter(),
+    LengthLimitingTextInputFormatter(15),
+  ],
+  validator: (value) {
+    final gst = value?.trim().toUpperCase() ?? '';
+    if (gst.isEmpty) return null;
+    final gstRegex = RegExp(r'^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$');
+    if (!gstRegex.hasMatch(gst)) {
+      return 'Enter a valid 15-character GSTIN';
+    }
+    return null;
+  },
 ),
                                _SupplierField(
   controller: _panCtrl,
   label: 'PAN Card Number',
   hint: 'Permanent Account Number',
   icon: Icons.badge_rounded,
+  maxLength: 10,
+  textCapitalization: TextCapitalization.characters,
+  inputFormatters: [
+    FilteringTextInputFormatter.allow(RegExp(r'[a-zA-Z0-9]')),
+    _SupplierUpperCaseTextFormatter(),
+    LengthLimitingTextInputFormatter(10),
+  ],
+  validator: (value) {
+    final pan = value?.trim().toUpperCase() ?? '';
+    if (pan.isEmpty) return null;
+    if (!RegExp(r'^[A-Z]{5}[0-9]{4}[A-Z]$').hasMatch(pan)) {
+      return 'Enter a valid 10-character PAN (e.g. AABCU9603R)';
+    }
+    return null;
+  },
 ),
                               ],
                             ),
@@ -258,8 +300,20 @@ class _AddEditSupplierScreenState extends ConsumerState<AddEditSupplierScreen> {
   label: 'Opening Balance (Payable) ₹',
   hint: '0.00',
   icon: Icons.account_balance_wallet_rounded,
-  keyboardType: TextInputType.number,
+  keyboardType: const TextInputType.numberWithOptions(decimal: true),
   helperText: 'Initial outstanding owed to this supplier upon setup',
+  validator: (value) {
+    final amount = value?.trim() ?? '';
+    if (amount.isEmpty) return null;
+    final parsed = double.tryParse(amount);
+    if (parsed == null) {
+      return 'Enter a valid numeric amount';
+    }
+    if (parsed < 0) {
+      return 'Opening balance cannot be negative';
+    }
+    return null;
+  },
 ),
                           ],
                         ),
@@ -338,16 +392,16 @@ class _AddEditSupplierScreenState extends ConsumerState<AddEditSupplierScreen> {
                           width: double.infinity,
                           child: AppShortcut(
                             actionId: 'save',
-                            onPressed: _save,
+                            onPressed: (_isSaving || formState.isLoading) ? null : _save,
                             child: ElevatedButton(
-                              onPressed: formState.isLoading ? null : _save,
+                              onPressed: (_isSaving || formState.isLoading) ? null : _save,
                               style: ElevatedButton.styleFrom(
                                 padding: EdgeInsets.symmetric(vertical: isPhone ? 15 : 18),
                                 backgroundColor: AppColors.primary,
                                 foregroundColor: Colors.white,
                                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                               ),
-                              child: formState.isLoading
+                              child: (_isSaving || formState.isLoading)
                                   ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
                                   : Text(saveBtnText, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
                             ),
@@ -366,34 +420,58 @@ class _AddEditSupplierScreenState extends ConsumerState<AddEditSupplierScreen> {
     );
   }
 
-  void _save() async {
+  Future<void> _save() async {
+    if (_isSaving) return;
     if (!_formKey.currentState!.validate()) return;
 
-    final businessId = ref.read(activeBusinessIdProvider);
-    final supplier = SupplierModel(
-      id: widget.supplier?.id,
-      businessId: businessId,
-      name: _nameCtrl.text.trim(),
-      companyName: _companyCtrl.text.trim().isEmpty ? null : _companyCtrl.text.trim(),
-      contactPerson: _contactPersonCtrl.text.trim().isEmpty ? null : _contactPersonCtrl.text.trim(),
-      phone: _phoneCtrl.text.trim().isEmpty ? null : _phoneCtrl.text.trim(),
-      email: _emailCtrl.text.trim().isEmpty ? null : _emailCtrl.text.trim(),
-      address: _addressCtrl.text.trim().isEmpty ? null : _addressCtrl.text.trim(),
-      state: _stateCtrl.text.trim().isEmpty ? null : _stateCtrl.text.trim(),
-      gstNumber: _gstCtrl.text.trim().isEmpty ? null : _gstCtrl.text.trim(),
-      pan: _panCtrl.text.trim().isEmpty ? null : _panCtrl.text.trim(),
-      paymentTerms: _paymentTermsCtrl.text.trim().isEmpty ? null : _paymentTermsCtrl.text.trim(),
-      creditLimit: double.tryParse(_creditLimitCtrl.text) ?? 0,
-      openingBalance: double.tryParse(_openingBalanceCtrl.text) ?? 0,
-      balance: widget.supplier?.balance ?? (double.tryParse(_openingBalanceCtrl.text) ?? 0),
-      bankDetails: _bankDetailsCtrl.text.trim().isEmpty ? null : _bankDetailsCtrl.text.trim(),
-      notes: _notesCtrl.text.trim().isEmpty ? null : _notesCtrl.text.trim(),
-      isActive: widget.supplier?.isActive ?? true,
-    );
+    setState(() => _isSaving = true);
+    try {
+      final businessId = ref.read(activeBusinessIdProvider);
+      final openingBal = double.tryParse(_openingBalanceCtrl.text.trim()) ?? 0;
+      final supplier = SupplierModel(
+        id: widget.supplier?.id,
+        businessId: businessId,
+        name: _nameCtrl.text.trim(),
+        companyName: _companyCtrl.text.trim().isEmpty ? null : _companyCtrl.text.trim(),
+        contactPerson: _contactPersonCtrl.text.trim().isEmpty ? null : _contactPersonCtrl.text.trim(),
+        phone: _phoneCtrl.text.trim().isEmpty ? null : _phoneCtrl.text.trim(),
+        email: _emailCtrl.text.trim().isEmpty ? null : _emailCtrl.text.trim(),
+        address: _addressCtrl.text.trim().isEmpty ? null : _addressCtrl.text.trim(),
+        state: _stateCtrl.text.trim().isEmpty ? null : _stateCtrl.text.trim(),
+        gstNumber: _gstCtrl.text.trim().isEmpty ? null : _gstCtrl.text.trim().toUpperCase(),
+        pan: _panCtrl.text.trim().isEmpty ? null : _panCtrl.text.trim().toUpperCase(),
+        paymentTerms: _paymentTermsCtrl.text.trim().isEmpty ? null : _paymentTermsCtrl.text.trim(),
+        creditLimit: double.tryParse(_creditLimitCtrl.text.trim()) ?? 0,
+        openingBalance: openingBal,
+        balance: widget.supplier?.balance ?? openingBal,
+        bankDetails: _bankDetailsCtrl.text.trim().isEmpty ? null : _bankDetailsCtrl.text.trim(),
+        notes: _notesCtrl.text.trim().isEmpty ? null : _notesCtrl.text.trim(),
+        isActive: widget.supplier?.isActive ?? true,
+      );
 
-    final success = await ref.read(supplierFormProvider.notifier).saveSupplier(supplier);
-    if (success && mounted) {
-      Navigator.pop(context);
+      final success = await ref.read(supplierFormProvider.notifier).saveSupplier(supplier);
+      if (!mounted) return;
+
+      if (success) {
+        final msg = isEditing ? 'Supplier updated successfully' : 'Supplier registered successfully';
+        AppAlert.success(ref, msg);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(msg), backgroundColor: AppColors.success),
+        );
+        Navigator.pop(context, true);
+      } else {
+        final error = ref.read(supplierFormProvider).error;
+        final msg = error?.toString().replaceFirst('Exception: ', '') ??
+            'Unable to save supplier. Please try again.';
+        AppAlert.error(ref, msg);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(msg), backgroundColor: Colors.red),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isSaving = false);
+      }
     }
   }
 }
@@ -488,6 +566,8 @@ class _SupplierField extends StatelessWidget {
   final String? Function(String?)? validator;
   final String? helperText;
   final List<TextInputFormatter>? inputFormatters;
+  final int? maxLength;
+  final TextCapitalization textCapitalization;
   const _SupplierField({
     required this.controller,
     required this.label,
@@ -498,6 +578,8 @@ class _SupplierField extends StatelessWidget {
     this.validator,
     this.helperText,
     this.inputFormatters,
+    this.maxLength,
+    this.textCapitalization = TextCapitalization.none,
   });
 
   @override
@@ -512,6 +594,8 @@ class _SupplierField extends StatelessWidget {
     return TextFormField(
       controller: controller,
       maxLines: maxLines,
+      maxLength: maxLength,
+      textCapitalization: textCapitalization,
       keyboardType: effectiveKeyboardType,
       inputFormatters: inputFormatters,
       textInputAction: effectiveInputAction,
@@ -524,6 +608,19 @@ class _SupplierField extends StatelessWidget {
         prefixIcon: Icon(icon, size: 20, color: AppColors.primary.withValues(alpha: 0.7)),
         fillColor: isDark ? Colors.white.withValues(alpha: 0.03) : AppColors.lightBg,
       ),
+    );
+  }
+}
+
+class _SupplierUpperCaseTextFormatter extends TextInputFormatter {
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) {
+    return newValue.copyWith(
+      text: newValue.text.toUpperCase(),
+      selection: newValue.selection,
     );
   }
 }

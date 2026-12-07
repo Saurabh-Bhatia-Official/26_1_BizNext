@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/providers/notification_provider.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../models/customer_model.dart';
@@ -27,6 +28,7 @@ class _AddEditCustomerScreenState extends ConsumerState<AddEditCustomerScreen> {
   late final TextEditingController _addressCtrl;
   late final TextEditingController _gstCtrl;
   late final TextEditingController _balanceCtrl;
+  bool _isSaving = false;
 
   bool get isEditing => widget.customer != null;
 
@@ -159,6 +161,14 @@ class _AddEditCustomerScreenState extends ConsumerState<AddEditCustomerScreen> {
                                   hint: 'john@example.com',
                                   icon: Icons.email_rounded,
                                   keyboardType: TextInputType.emailAddress,
+                                  validator: (v) {
+                                    final value = v?.trim() ?? '';
+                                    if (value.isEmpty) return null;
+                                    if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(value)) {
+                                      return 'Enter a valid email address';
+                                    }
+                                    return null;
+                                  },
                                 ),
                               ],
                             ),
@@ -232,16 +242,16 @@ class _AddEditCustomerScreenState extends ConsumerState<AddEditCustomerScreen> {
                           height: isPhone ? 50 : 58,
                           child: AppShortcut(
                             actionId: 'save',
-                            onPressed: formState.isLoading ? null : _save,
+                            onPressed: (_isSaving || formState.isLoading) ? null : _save,
                             child: ElevatedButton(
-                              onPressed: formState.isLoading ? null : _save,
+                              onPressed: (_isSaving || formState.isLoading) ? null : _save,
                               style: ElevatedButton.styleFrom(
                                 backgroundColor: AppColors.primary,
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(16),
                                 ),
                               ),
-                              child: formState.isLoading
+                              child: (_isSaving || formState.isLoading)
                                   ? const CircularProgressIndicator(
                                       color: Colors.white,
                                     )
@@ -267,42 +277,53 @@ class _AddEditCustomerScreenState extends ConsumerState<AddEditCustomerScreen> {
     );
   }
 
-  void _save() async {
+  Future<void> _save() async {
+    if (_isSaving) return;
     if (!_formKey.currentState!.validate()) return;
 
-    final businessId = ref.read(activeBusinessIdProvider);
+    setState(() => _isSaving = true);
+    try {
+      final businessId = ref.read(activeBusinessIdProvider);
 
-    final customer = CustomerModel(
-      id: widget.customer?.id,
-      businessId: businessId,
-      name: _nameCtrl.text.trim(),
-      phone: _phoneCtrl.text.trim(),
-      email: _emailCtrl.text.trim(),
-      address: _addressCtrl.text.trim(),
-      gstNumber: _gstCtrl.text.trim(),
-      balance: double.tryParse(_balanceCtrl.text) ?? 0,
-    );
-
-    final success = await ref
-        .read(customerFormProvider.notifier)
-        .saveCustomer(customer);
-
-    if (!mounted) return;
-
-    if (success) {
-      Navigator.pop(context);
-    } else {
-      final error = ref.read(customerFormProvider).error;
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            error?.toString().replaceFirst('Exception: ', '') ??
-                'Unable to save customer. Please try again.',
-          ),
-          backgroundColor: Colors.red,
-        ),
+      final customer = CustomerModel(
+        id: widget.customer?.id,
+        businessId: businessId,
+        name: _nameCtrl.text.trim(),
+        phone: _phoneCtrl.text.trim(),
+        email: _emailCtrl.text.trim(),
+        address: _addressCtrl.text.trim(),
+        gstNumber: _gstCtrl.text.trim(),
+        balance: double.tryParse(_balanceCtrl.text) ?? 0,
       );
+
+      final success = await ref
+          .read(customerFormProvider.notifier)
+          .saveCustomer(customer);
+
+      if (!mounted) return;
+
+      if (success) {
+        AppAlert.success(
+          ref,
+          isEditing ? 'Customer updated successfully' : 'Customer created successfully',
+        );
+        Navigator.pop(context, true);
+      } else {
+        final error = ref.read(customerFormProvider).error;
+        final msg = error?.toString().replaceFirst('Exception: ', '') ??
+            'Unable to save customer. Please try again.';
+        AppAlert.error(ref, msg);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(msg),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isSaving = false);
+      }
     }
   }
 }

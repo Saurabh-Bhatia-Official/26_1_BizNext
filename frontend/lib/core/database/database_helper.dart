@@ -1506,6 +1506,28 @@ class DatabaseHelper {
     return id;
   }
 
+  /// Inserts or replaces a record locally (e.g. synced from backend) without
+  /// re-enqueueing it into `sync_queue`.
+  Future<int> upsertLocalRecord(
+    String table,
+    Map<String, dynamic> data, {
+    bool notifyListeners = true,
+  }) async {
+    final db = await database;
+    final activeBizId = await getActiveBusinessId();
+    final Map<String, dynamic> securedData = Map<String, dynamic>.from(data);
+    if (activeBizId != null &&
+        _isBusinessScopedTable(table) &&
+        (securedData['business_id'] == null || securedData['business_id'] == 0)) {
+      securedData['business_id'] = activeBizId;
+    }
+    final id = await db.insert(table, securedData, conflictAlgorithm: ConflictAlgorithm.replace);
+    if (id > 0 && notifyListeners) {
+      notify(table);
+    }
+    return id;
+  }
+
   Future<List<Map<String, dynamic>>> queryAll(
     String table, {
     String? where,
@@ -1958,13 +1980,14 @@ class MockDatabase implements Database {
         ];
       } else if (table == AppConstants.tblAppSettings) {
         list = [
-          {'key': 'customer_discount_enabled', 'value': '1'},
-          {'key': 'product_discount_enabled', 'value': '1'},
-          {'key': 'offers_enabled', 'value': '1'},
-          {'key': 'loyalty_enabled', 'value': '0'},
-          {'key': 'gst_enabled', 'value': '1'},
-          {'key': 'inventory_tracking_enabled', 'value': '1'},
-          {'key': 'notifications_enabled', 'value': '0'},
+          {'id': 1, 'business_id': 1, 'key': 'customer_discount_enabled', 'value': '1'},
+          {'id': 2, 'business_id': 1, 'key': 'product_discount_enabled', 'value': '1'},
+          {'id': 3, 'business_id': 1, 'key': 'offers_enabled', 'value': '1'},
+          {'id': 4, 'business_id': 1, 'key': 'loyalty_enabled', 'value': '0'},
+          {'id': 5, 'business_id': 1, 'key': 'gst_enabled', 'value': '1'},
+          {'id': 6, 'business_id': 1, 'key': 'inventory_tracking_enabled', 'value': '1'},
+          {'id': 7, 'business_id': 1, 'key': 'notifications_enabled', 'value': '0'},
+          {'id': 8, 'business_id': 1, 'key': 'auto_sync_enabled', 'value': '0'},
         ];
       }
       prefs.setString('mock_db_$table', jsonEncode(list));
@@ -1979,18 +2002,112 @@ class MockDatabase implements Database {
     await prefs.setString('mock_db_$table', jsonEncode(data));
   }
 
+  @visibleForTesting
+  static void resetMockCache() {
+    _cache.clear();
+  }
+
+  bool _matchesWhereClause(
+    Map<String, dynamic> row,
+    String? where,
+    List<Object?>? whereArgs,
+  ) {
+    if (where == null || where.trim().isEmpty) return true;
+    final args = whereArgs ?? const <Object?>[];
+    var argIndex = 0;
+
+    final clauses = where.split(RegExp(r'\bAND\b', caseSensitive: false));
+    for (final rawClause in clauses) {
+      final clause = rawClause.trim().replaceAll(RegExp(r'^[()]+|[()]+$'), '').trim();
+      if (clause.isEmpty) continue;
+
+      final opMatch = RegExp(r'^([a-zA-Z0-9_.]+)\s*(!=|>=|<=|=|>|<)\s*(.+)$').firstMatch(clause);
+      if (opMatch != null) {
+        final col = opMatch.group(1)!.split('.').last.trim();
+        final op = opMatch.group(2)!;
+        var rhsRaw = opMatch.group(3)!.trim();
+        Object? expected;
+        if (rhsRaw == '?') {
+          if (argIndex >= args.length) continue;
+          expected = args[argIndex++];
+        } else {
+          if ((rhsRaw.startsWith("'") && rhsRaw.endsWith("'")) ||
+              (rhsRaw.startsWith('"') && rhsRaw.endsWith('"'))) {
+            expected = rhsRaw.substring(1, rhsRaw.length - 1);
+          } else {
+            expected = num.tryParse(rhsRaw) ?? rhsRaw;
+          }
+        }
+
+        final actual = row[col];
+        if (op == '=') {
+          if (actual?.toString() != expected?.toString()) return false;
+        } else if (op == '!=') {
+          if (actual?.toString() == expected?.toString()) return false;
+        } else {
+          final aNum = actual is num ? actual.toDouble() : double.tryParse(actual?.toString() ?? '');
+          final eNum = expected is num ? expected.toDouble() : double.tryParse(expected?.toString() ?? '');
+          if (aNum != null && eNum != null) {
+            if (op == '>' && !(aNum > eNum)) return false;
+            if (op == '<' && !(aNum < eNum)) return false;
+            if (op == '>=' && !(aNum >= eNum)) return false;
+            if (op == '<=' && !(aNum <= eNum)) return false;
+          } else {
+            final cmp = (actual?.toString() ?? '').compareTo(expected?.toString() ?? '');
+            if (op == '>' && cmp <= 0) return false;
+            if (op == '<' && cmp >= 0) return false;
+            if (op == '>=' && cmp < 0) return false;
+            if (op == '<=' && cmp > 0) return false;
+          }
+        }
+      }
+    }
+    return true;
+  }
+
+  void _sortRows(List<Map<String, dynamic>> rows, String? orderBy) {
+    if (orderBy == null || orderBy.trim().isEmpty) return;
+    final specs = orderBy.split(',').map((s) => s.trim()).where((s) => s.isNotEmpty).toList();
+    rows.sort((a, b) {
+      for (final spec in specs) {
+        final parts = spec.split(RegExp(r'\s+'));
+        final col = parts.first.split('.').last;
+        final desc = parts.length > 1 && parts[1].toUpperCase() == 'DESC';
+        final va = a[col];
+        final vb = b[col];
+        int cmp;
+        if (va == null && vb == null) {
+          cmp = 0;
+        } else if (va == null) {
+          cmp = -1;
+        } else if (vb == null) {
+          cmp = 1;
+        } else if (va is num && vb is num) {
+          cmp = va.compareTo(vb);
+        } else {
+          cmp = va.toString().toLowerCase().compareTo(vb.toString().toLowerCase());
+        }
+        if (cmp != 0) return desc ? -cmp : cmp;
+      }
+      return 0;
+    });
+  }
+
   @override
   Future<int> insert(String table, Map<String, dynamic> values, {String? nullColumnHack, ConflictAlgorithm? conflictAlgorithm}) async {
     final list = await _getTable(table);
     final row = Map<String, dynamic>.from(values);
-    if (!row.containsKey('id')) {
+    final rawId = row['id'];
+    final int? parsedId = rawId is num ? rawId.toInt() : int.tryParse(rawId?.toString() ?? '');
+    if (parsedId == null || parsedId <= 0) {
       row['id'] = list.isEmpty ? 1 : (list.map((e) => (e['id'] as num?)?.toInt() ?? 0).reduce((a, b) => a > b ? a : b) + 1);
     } else {
-      final existingIndex = list.indexWhere((e) => e['id'] == row['id']);
+      row['id'] = parsedId;
+      final existingIndex = list.indexWhere((e) => (e['id'] as num?)?.toInt() == parsedId);
       if (existingIndex != -1) {
         list[existingIndex] = row;
         await _saveTable(table, list);
-        return row['id'] as int;
+        return parsedId;
       }
     }
     list.add(row);
@@ -2001,22 +2118,13 @@ class MockDatabase implements Database {
   @override
   Future<List<Map<String, Object?>>> query(String table, {bool? distinct, List<String>? columns, String? where, List<Object?>? whereArgs, String? groupBy, String? having, String? orderBy, int? limit, int? offset}) async {
     final list = await _getTable(table);
-    var filtered = List<Map<String, dynamic>>.from(list);
-    
-    if (where != null && whereArgs != null) {
-      final parts = where.split('AND');
-      for (var i = 0; i < parts.length; i++) {
-        final part = parts[i].trim();
-        if (part.contains('=')) {
-          final key = part.split('=').first.trim().replaceAll('(', '').replaceAll(')', '');
-          if (i < whereArgs.length) {
-            final val = whereArgs[i];
-            filtered = filtered.where((row) => row[key]?.toString() == val?.toString()).toList();
-          }
-        }
-      }
-    }
+    var filtered = list.where((row) => _matchesWhereClause(row, where, whereArgs)).map((e) => Map<String, dynamic>.from(e)).toList();
 
+    _sortRows(filtered, orderBy);
+
+    if (offset != null && offset > 0) {
+      filtered = offset >= filtered.length ? <Map<String, dynamic>>[] : filtered.sublist(offset);
+    }
     if (limit != null) {
       filtered = filtered.take(limit).toList();
     }
@@ -2027,26 +2135,14 @@ class MockDatabase implements Database {
   Future<int> update(String table, Map<String, dynamic> values, {String? where, List<Object?>? whereArgs, ConflictAlgorithm? conflictAlgorithm}) async {
     final list = await _getTable(table);
     int count = 0;
-    
+
     for (var i = 0; i < list.length; i++) {
-      bool matches = true;
-      if (where != null && whereArgs != null) {
-        final parts = where.split('AND');
-        for (var j = 0; j < parts.length; j++) {
-          final part = parts[j].trim();
-          if (part.contains('=')) {
-            final key = part.split('=').first.trim().replaceAll('(', '').replaceAll(')', '');
-            if (j < whereArgs.length) {
-              final val = whereArgs[j];
-              if (list[i][key]?.toString() != val?.toString()) {
-                matches = false;
-              }
-            }
-          }
+      if (_matchesWhereClause(list[i], where, whereArgs)) {
+        final merged = {...list[i], ...values};
+        if (values.containsKey('id') && values['id'] == null) {
+          merged['id'] = list[i]['id'];
         }
-      }
-      if (matches) {
-        list[i] = {...list[i], ...values};
+        list[i] = merged;
         count++;
       }
     }
@@ -2058,32 +2154,14 @@ class MockDatabase implements Database {
   Future<int> delete(String table, {String? where, List<Object?>? whereArgs}) async {
     final list = await _getTable(table);
     final initialLength = list.length;
-    
+
     if (where == null) {
       await _saveTable(table, []);
       return initialLength;
     }
 
-    list.removeWhere((row) {
-      bool matches = true;
-      if (whereArgs != null) {
-        final parts = where.split('AND');
-        for (var j = 0; j < parts.length; j++) {
-          final part = parts[j].trim();
-          if (part.contains('=')) {
-            final key = part.split('=').first.trim().replaceAll('(', '').replaceAll(')', '');
-            if (j < whereArgs.length) {
-              final val = whereArgs[j];
-              if (row[key]?.toString() != val?.toString()) {
-                matches = false;
-              }
-            }
-          }
-        }
-      }
-      return matches;
-    });
-    
+    list.removeWhere((row) => _matchesWhereClause(row, where, whereArgs));
+
     await _saveTable(table, list);
     return initialLength - list.length;
   }
@@ -2093,6 +2171,8 @@ class MockDatabase implements Database {
     final lowerSql = sql.toLowerCase();
     String? matchedTable;
     for (var table in [
+      AppConstants.tblNotifications,
+      'sync_queue',
       AppConstants.tblUsers, AppConstants.tblBusinesses, AppConstants.tblUserBusinesses,
       AppConstants.tblCategories, AppConstants.tblSubcategories, AppConstants.tblProducts, AppConstants.tblPriceCategories,
       AppConstants.tblProductPrices, AppConstants.tblCustomerTypes, AppConstants.tblCustomers, AppConstants.tblSuppliers,
@@ -2102,48 +2182,122 @@ class MockDatabase implements Database {
       AppConstants.tblAppSettings, AppConstants.tblBudgets, AppConstants.tblOffers,
       AppConstants.tblLoyaltySettings, AppConstants.tblTransactions, AppConstants.tblInventoryTransactions,
     ]) {
-      if (lowerSql.contains(table)) {
+      if (RegExp('(?:from|join|into)\\s+${RegExp.escape(table)}\\b', caseSensitive: false).hasMatch(sql) ||
+          lowerSql.contains(table)) {
         matchedTable = table;
         break;
       }
     }
 
     if (matchedTable != null) {
-      var list = await _getTable(matchedTable);
-      
-      // Filter list based on arguments
-      if (arguments != null && arguments.isNotEmpty) {
-        if (lowerSql.contains('business_id = ?') || lowerSql.contains('business_id =')) {
-          final bizId = arguments.first;
-          list = list.where((row) => row['business_id']?.toString() == bizId?.toString()).toList();
-        } else if (lowerSql.contains('username = ?') || lowerSql.contains('username =')) {
-          list = list.where((row) => row['username'] == arguments.first).toList();
-        }
+      var list = List<Map<String, dynamic>>.from(await _getTable(matchedTable));
 
-        // Apply date filter logic for stats/dashboard (date >= ? and date < ?)
-        if (lowerSql.contains('date >= ?') && arguments.length > 1) {
-          final dateStartStr = arguments[1] as String?;
-          if (dateStartStr != null) {
-            list = list.where((row) {
-              final rowDate = row['date'];
-              if (rowDate is String) {
-                return rowDate.compareTo(dateStartStr) >= 0;
+      // Extract WHERE clause before ORDER BY / GROUP BY / LIMIT if present
+      final whereMatch = RegExp(
+        r'\bWHERE\b\s+(.+?)(?=\bGROUP\s+BY\b|\bORDER\s+BY\b|\bLIMIT\b|$)',
+        caseSensitive: false,
+        dotAll: true,
+      ).firstMatch(sql);
+      final whereClause = whereMatch?.group(1)?.trim();
+
+      if (whereClause != null && whereClause.isNotEmpty) {
+        final args = arguments ?? const <Object?>[];
+        var argIndex = 0;
+
+        // Specific customer duplicate-phone check SQL:
+        // WHERE business_id = ? AND phone = ? AND (? IS NULL OR id != ?)
+        if (lowerSql.contains('(? is null or id != ?)') && args.length >= 4) {
+          final bizId = args[0];
+          final phoneArg = args[1]?.toString().replaceAll(RegExp(r'[^0-9]'), '') ?? '';
+          final excludeId = args[2];
+          list = list.where((row) {
+            if (row['business_id']?.toString() != bizId?.toString()) return false;
+            final rowPhone = row['phone']?.toString().replaceAll(RegExp(r'[^0-9]'), '') ?? '';
+            if (rowPhone != phoneArg) return false;
+            if (excludeId != null && row['id']?.toString() == excludeId.toString()) return false;
+            return true;
+          }).toList();
+        } else {
+          // Sequential AND condition evaluator for Web MockDatabase
+          final parts = whereClause.split(RegExp(r'\bAND\b', caseSensitive: false));
+          for (final rawPart in parts) {
+            final part = rawPart.trim();
+            if (part.isEmpty) continue;
+
+            // Handle date >= ? and date < ?
+            final opMatch = RegExp(r'^([a-zA-Z0-9_.]+)\s*(=|!=|>=|<=|>|<)\s*(.+)$').firstMatch(part);
+            if (opMatch != null) {
+              final col = opMatch.group(1)!.split('.').last.trim();
+              final op = opMatch.group(2)!;
+              final rhs = opMatch.group(3)!.trim();
+              Object? expected;
+              if (rhs == '?') {
+                if (argIndex < args.length) {
+                  expected = args[argIndex++];
+                } else {
+                  continue;
+                }
+              } else if ((rhs.startsWith("'") && rhs.endsWith("'")) ||
+                  (rhs.startsWith('"') && rhs.endsWith('"'))) {
+                expected = rhs.substring(1, rhs.length - 1);
+              } else {
+                expected = num.tryParse(rhs) ?? rhs;
               }
-              return true;
-            }).toList();
+
+              list = list.where((row) {
+                final actual = row[col];
+                if (op == '=') return actual?.toString() == expected?.toString();
+                if (op == '!=') return actual?.toString() != expected?.toString();
+                final aNum = actual is num ? actual.toDouble() : double.tryParse(actual?.toString() ?? '');
+                final eNum = expected is num ? expected.toDouble() : double.tryParse(expected?.toString() ?? '');
+                if (aNum != null && eNum != null) {
+                  if (op == '>') return aNum > eNum;
+                  if (op == '<') return aNum < eNum;
+                  if (op == '>=') return aNum >= eNum;
+                  if (op == '<=') return aNum <= eNum;
+                } else if (actual is String && expected is String) {
+                  if (op == '>=') return actual.compareTo(expected) >= 0;
+                  if (op == '<') return actual.compareTo(expected) < 0;
+                  if (op == '>') return actual.compareTo(expected) > 0;
+                  if (op == '<=') return actual.compareTo(expected) <= 0;
+                }
+                return true;
+              }).toList();
+            } else if (part.toLowerCase().contains('like ?')) {
+              final patternCount = RegExp(r'\?').allMatches(part).length;
+              final likeArgs = <String>[];
+              for (var k = 0; k < patternCount && argIndex < args.length; k++) {
+                likeArgs.add((args[argIndex++]?.toString() ?? '').replaceAll('%', '').toLowerCase());
+              }
+              final likeCols = RegExp(r'([a-zA-Z0-9_.]+)\s+like\s+\?', caseSensitive: false)
+                  .allMatches(part)
+                  .map((m) => m.group(1)!.split('.').last)
+                  .toList();
+              if (likeCols.isNotEmpty && likeArgs.isNotEmpty) {
+                list = list.where((row) {
+                  for (var idx = 0; idx < likeCols.length; idx++) {
+                    final q = idx < likeArgs.length ? likeArgs[idx] : likeArgs.first;
+                    final val = (row[likeCols[idx]]?.toString() ?? '').toLowerCase();
+                    if (val.contains(q)) return true;
+                  }
+                  return false;
+                }).toList();
+              }
+            } else if (part.toLowerCase().contains('stock <= min_stock')) {
+              list = list.where((row) {
+                final stock = (row['stock'] as num?)?.toDouble() ?? 0.0;
+                final minStock = (row['min_stock'] as num?)?.toDouble() ?? 5.0;
+                return stock <= minStock || stock <= 0;
+              }).toList();
+            } else {
+              // Consume any '?' in unhandled subclause so argIndex stays aligned
+              argIndex += RegExp(r'\?').allMatches(part).length;
+            }
           }
         }
-        if (lowerSql.contains('date < ?') && arguments.length > 2) {
-          final dateEndStr = arguments[2] as String?;
-          if (dateEndStr != null) {
-            list = list.where((row) {
-              final rowDate = row['date'];
-              if (rowDate is String) {
-                return rowDate.compareTo(dateEndStr) < 0;
-              }
-              return true;
-            }).toList();
-          }
+      } else if (arguments != null && arguments.isNotEmpty) {
+        if (lowerSql.contains('username =')) {
+          list = list.where((row) => row['username'] == arguments.first).toList();
         }
       }
 
@@ -2151,26 +2305,26 @@ class MockDatabase implements Database {
       if (lowerSql.contains('sum(') || lowerSql.contains('count(')) {
         final Map<String, Object?> resultRow = {};
 
-        // Find all aliases in the SQL query dynamically
-        // Matches e.g. "as total", "as net_sales", "as gst", "as discount", "as count"
         final aliasMatches = RegExp(r'as\s+(\w+)').allMatches(lowerSql);
         for (var m in aliasMatches) {
           final alias = m.group(1);
           if (alias != null) {
-            resultRow[alias] = 0.0; // Default all double/numeric aggregates to 0.0 to prevent null checks throwing
+            resultRow[alias] = 0.0;
           }
         }
 
-        // 1. Check for count
         if (lowerSql.contains('count(*)')) {
           String alias = 'count';
-          if (lowerSql.contains('as count')) alias = 'count';
-          else if (lowerSql.contains('as transaction_count')) alias = 'transaction_count';
-          else if (lowerSql.contains('as total_products')) alias = 'total_products';
+          if (lowerSql.contains('as count')) {
+            alias = 'count';
+          } else if (lowerSql.contains('as transaction_count')) {
+            alias = 'transaction_count';
+          } else if (lowerSql.contains('as total_products')) {
+            alias = 'total_products';
+          }
           resultRow[alias] = list.length;
         }
 
-        // 2. Check for inventory value
         if (lowerSql.contains('stock * purchase_price')) {
           double sum = 0.0;
           for (var row in list) {
@@ -2181,7 +2335,6 @@ class MockDatabase implements Database {
           resultRow['inventory_value'] = sum;
         }
 
-        // 3. Check for low stock count
         if (lowerSql.contains('stock <= min_stock')) {
           int count = 0;
           for (var row in list) {
@@ -2192,7 +2345,6 @@ class MockDatabase implements Database {
           resultRow['low_stock_count'] = count;
         }
 
-        // 4. Check for out of stock count
         if (lowerSql.contains('stock <= 0')) {
           int count = 0;
           for (var row in list) {
@@ -2202,7 +2354,6 @@ class MockDatabase implements Database {
           resultRow['out_of_stock_count'] = count;
         }
 
-        // 5. Check for general sum(grand_total)
         if (lowerSql.contains('grand_total')) {
           double grandTotalSum = 0.0;
           double balanceDueSum = 0.0;
@@ -2230,7 +2381,6 @@ class MockDatabase implements Database {
           }
         }
 
-        // 6. Check for general sum(amount)
         if (lowerSql.contains('amount')) {
           double amountSum = 0.0;
           for (var row in list) {
@@ -2239,7 +2389,6 @@ class MockDatabase implements Database {
           resultRow['total'] = amountSum;
         }
 
-        // 7. Check for general sum(balance)
         if (lowerSql.contains('balance')) {
           double balanceSum = 0.0;
           for (var row in list) {
@@ -2248,7 +2397,6 @@ class MockDatabase implements Database {
           resultRow['total'] = balanceSum;
         }
 
-        // 8. Custom evaluation for cogsRes query (si.quantity * si.purchase_price)
         if (lowerSql.contains('quantity *')) {
           double cogsSum = 0.0;
           for (var row in list) {
@@ -2262,10 +2410,16 @@ class MockDatabase implements Database {
         return [resultRow];
       }
 
-      if (arguments != null && arguments.isNotEmpty) {
-        if (lowerSql.contains('username =')) {
-          final filtered = list.where((row) => row['username'] == arguments[0]).toList();
-          return filtered.map((e) => Map<String, Object?>.from(e)).toList();
+      // Handle ORDER BY and LIMIT for non-aggregate rawQuery
+      final orderMatch = RegExp(r'\bORDER\s+BY\b\s+(.+?)(?=\bLIMIT\b|$)', caseSensitive: false).firstMatch(sql);
+      if (orderMatch != null) {
+        _sortRows(list, orderMatch.group(1)?.trim());
+      }
+      final limitMatch = RegExp(r'\bLIMIT\s+(\d+)', caseSensitive: false).firstMatch(sql);
+      if (limitMatch != null) {
+        final limitVal = int.tryParse(limitMatch.group(1)!);
+        if (limitVal != null && limitVal >= 0) {
+          list = list.take(limitVal).toList();
         }
       }
 

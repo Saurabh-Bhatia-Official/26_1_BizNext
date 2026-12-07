@@ -54,6 +54,7 @@ class NotificationRepository {
       'SELECT COUNT(*) as count FROM ${AppConstants.tblNotifications} WHERE business_id = ? AND is_read = 0',
       [businessId],
     );
+    if (result.isEmpty) return 0;
     return (result.first['count'] as num?)?.toInt() ?? 0;
   }
 
@@ -211,7 +212,9 @@ class NotificationRepository {
             'SELECT COUNT(*) as count FROM ${AppConstants.tblNotifications} WHERE business_id = ? AND title = ?',
             [businessId, 'Welcome to Notifications Center'],
           );
-          final welcomeCount = (welcomeCheck.first['count'] as num?)?.toInt() ?? 0;
+          final welcomeCount = welcomeCheck.isEmpty
+              ? 0
+              : (welcomeCheck.first['count'] as num?)?.toInt() ?? 0;
 
           if (welcomeCount == 0) {
             await insertNotification(

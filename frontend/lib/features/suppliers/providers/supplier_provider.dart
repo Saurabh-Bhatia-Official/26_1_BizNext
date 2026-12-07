@@ -54,7 +54,8 @@ class SupplierFormNotifier extends StateNotifier<AsyncValue<void>> {
   Future<bool> deleteSupplier(int id) async {
     if (mounted) state = const AsyncValue.loading();
     try {
-      await _repo.deleteSupplier(id);
+      final businessId = _ref.read(activeBusinessIdProvider);
+      await _repo.deleteSupplier(id, businessId: businessId);
       if (mounted) state = const AsyncValue.data(null);
       return true;
     } catch (e, st) {
@@ -64,7 +65,7 @@ class SupplierFormNotifier extends StateNotifier<AsyncValue<void>> {
   }
 }
 
-final supplierFormProvider = StateNotifierProvider.autoDispose<SupplierFormNotifier, AsyncValue<void>>((ref) {
+final supplierFormProvider = StateNotifierProvider<SupplierFormNotifier, AsyncValue<void>>((ref) {
   final repo = ref.watch(supplierRepositoryProvider);
   return SupplierFormNotifier(repo, ref);
 });

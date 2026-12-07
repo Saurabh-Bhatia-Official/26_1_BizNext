@@ -1,4 +1,4 @@
 -------------------------------------------------------------------------------
 Test set: com.biznext.erp.transactions.SalesAndPurchaseServiceValidationTest
 -------------------------------------------------------------------------------
-Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.149 s -- in com.biznext.erp.transactions.SalesAndPurchaseServiceValidationTest
+Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.831 s -- in com.biznext.erp.transactions.SalesAndPurchaseServiceValidationTest

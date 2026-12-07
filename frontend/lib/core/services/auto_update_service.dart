@@ -4,15 +4,19 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
+import '../config/api_config.dart';
 import '../constants/app_constants.dart';
 
 class AutoUpdateService {
-  static const String _baseUrl = "http://localhost:8000/api/v1";
+  static String get _baseUrl => ApiConfig.baseUrl;
 
   Future<Map<String, dynamic>?> checkAndUpdate() async {
+    if (kIsWeb) {
+      return {"update_available": false};
+    }
     try {
       final response = await http.get(
-        Uri.parse("$_baseUrl/update/check?current_version=${AppConstants.appVersion}"),
+        Uri.parse("$_baseUrl/api/update/check?current_version=${AppConstants.appVersion}"),
       ).timeout(const Duration(seconds: 5));
 
       if (response.statusCode == 200) {

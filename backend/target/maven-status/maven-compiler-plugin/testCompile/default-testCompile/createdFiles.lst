@@ -1,5 +1,6 @@
 com\biznext\erp\database\ApiInvestigationTest.class
 com\biznext\erp\database\NeonConnectivityIntegrationTest.class
+com\biznext\erp\suppliers\SupplierServiceTest.class
 com\biznext\erp\InventoryMovementServiceTest.class
 com\biznext\erp\JournalEntryServiceTest.class
 com\biznext\erp\SalesReturnServiceTest.class

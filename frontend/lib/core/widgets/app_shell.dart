@@ -150,9 +150,11 @@ class _AppShellState extends ConsumerState<AppShell> with WidgetsBindingObserver
     }
   }
 
-  void _triggerFocusSync() {
+  Future<void> _triggerFocusSync() async {
     try {
-      SyncService().syncNow();
+      final prefs = await SharedPreferences.getInstance();
+      if (prefs.getString(AppConstants.prefSyncMode) == 'offline') return;
+      await SyncService().syncNow();
     } catch (e) {
       debugPrint("Auto-sync on app focus error: $e");
     }

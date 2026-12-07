@@ -85,7 +85,8 @@ class CustomerFormNotifier extends StateNotifier<AsyncValue<void>> {
   Future<bool> deleteCustomer(int id) async {
     if (mounted) state = const AsyncValue.loading();
     try {
-      await _repo.deleteCustomer(id);
+      final businessId = _ref.read(activeBusinessIdProvider);
+      await _repo.deleteCustomer(id, businessId: businessId);
       if (mounted) state = const AsyncValue.data(null);
       return true;
     } catch (e, st) {
