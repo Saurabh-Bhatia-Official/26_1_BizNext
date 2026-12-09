@@ -26,6 +26,11 @@ class DatabaseConfigurationTest {
         assertEquals("test-user", config.getUsername());
         assertEquals("test-password", config.getPassword());
         assertEquals("biznext-neon-pool", config.getPoolName());
+        assertEquals(15_000L, config.getValidationTimeout());
+        assertEquals(45_000L, config.getInitializationFailTimeout());
+        assertEquals(240_000L, config.getMaxLifetime());
+        assertEquals(60_000L, config.getKeepaliveTime());
+        assertEquals("true", config.getDataSourceProperties().getProperty("tcpKeepAlive"));
     }
 
     @Test

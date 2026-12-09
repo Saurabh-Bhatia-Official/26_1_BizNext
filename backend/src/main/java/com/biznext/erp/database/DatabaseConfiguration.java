@@ -52,7 +52,18 @@ public class DatabaseConfiguration {
         config.setMaximumPoolSize(maxPoolSize);
         config.setMinimumIdle(minIdle);
         config.setConnectionTimeout(30_000);
-        config.setValidationTimeout(5_000);
+        config.setValidationTimeout(15_000);
+        // Allow HikariCP to retry initial connections while Neon serverless computes wake from suspend.
+        config.setInitializationFailTimeout(45_000);
+        // Keep lifetimes shorter than Neon's 5-minute idle compute/pooler timeout to avoid closed connections.
+        config.setIdleTimeout(120_000);
+        config.setMaxLifetime(240_000);
+        config.setKeepaliveTime(60_000);
+        config.addDataSourceProperty("connectTimeout", "30");
+        config.addDataSourceProperty("loginTimeout", "30");
+        config.addDataSourceProperty("socketTimeout", "60");
+        config.addDataSourceProperty("tcpKeepAlive", "true");
+        config.addDataSourceProperty("ApplicationName", "biznext-api");
 
         if (databaseUrl != null) {
             configureFromDatabaseUrl(config, databaseUrl);

@@ -7,6 +7,17 @@ import '../models/user_model.dart';
 
 class AuthRepository {
   final DatabaseHelper _db = DatabaseHelper.instance;
+  static final RegExp _emailRegex = RegExp(
+    r'^[^@\s]+@(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}$',
+  );
+
+  static String? validateEmail(String? value) {
+    final email = value?.trim() ?? '';
+    if (email.isEmpty || !_emailRegex.hasMatch(email)) {
+      return 'Please enter a valid email address.';
+    }
+    return null;
+  }
 
   // ── Authentication ─────────────────────────────────────────────────────────
 
@@ -170,8 +181,16 @@ class AuthRepository {
     );
   }
 
-  Future<UserModel> updateUser(UserModel user) async {
-    await _db.update(AppConstants.tblUsers, user.toMap(), user.id!);
-    return user;
+  Future<UserModel> updateUser(UserModel user, {bool validateEmail = false}) async {
+    final trimmedEmail = user.email?.trim();
+    if (validateEmail || (trimmedEmail != null && trimmedEmail.isNotEmpty)) {
+      final emailError = AuthRepository.validateEmail(trimmedEmail);
+      if (emailError != null) {
+        throw FormatException(emailError);
+      }
+    }
+    final sanitized = trimmedEmail != null ? user.copyWith(email: trimmedEmail) : user;
+    await _db.update(AppConstants.tblUsers, sanitized.toMap(), sanitized.id!);
+    return sanitized;
   }
 }

@@ -10,6 +10,7 @@ import java.util.List;
 
 @Service
 public class SupplierService {
+    private static final String DUPLICATE_PHONE_MESSAGE = "Mobile number already exists.";
     private final SupplierRepository repository;
 
     public SupplierService(SupplierRepository repository) {
@@ -40,6 +41,7 @@ public class SupplierService {
         if (repository.existsByBusinessIdAndNameIgnoreCase(request.businessId(), request.name().trim())) {
             throw new ApiException("A supplier with this name already exists.", HttpStatus.CONFLICT);
         }
+        validateUniquePhone(request.businessId(), request.phone(), null);
         SupplierEntity entity = new SupplierEntity();
         apply(entity, request);
         return repository.save(entity);
@@ -57,6 +59,7 @@ public class SupplierService {
                 && repository.existsByBusinessIdAndNameIgnoreCase(businessId, trimmedName)) {
             throw new ApiException("A supplier with this name already exists.", HttpStatus.CONFLICT);
         }
+        validateUniquePhone(businessId, request.phone(), id);
         apply(entity, request);
         return repository.save(entity);
     }
@@ -78,6 +81,29 @@ public class SupplierService {
         if (request.balance() != null && request.balance() < 0) {
             throw new ApiException("Supplier balance cannot be negative.", HttpStatus.BAD_REQUEST);
         }
+    }
+
+    private void validateUniquePhone(Long businessId, String phone, Long ignoreId) {
+        String normalizedPhone = normalizePhone(phone);
+        if (normalizedPhone.isEmpty()) {
+            return;
+        }
+        List<SupplierEntity> existingSuppliers = repository.findByBusinessIdOrderByNameAsc(businessId);
+        for (SupplierEntity existing : existingSuppliers) {
+            if (ignoreId != null && ignoreId.equals(existing.getId())) {
+                continue;
+            }
+            if (normalizedPhone.equals(normalizePhone(existing.getPhone()))) {
+                throw new ApiException(DUPLICATE_PHONE_MESSAGE, HttpStatus.CONFLICT);
+            }
+        }
+    }
+
+    private static String normalizePhone(String rawPhone) {
+        if (rawPhone == null) {
+            return "";
+        }
+        return rawPhone.replaceAll("[^0-9]", "");
     }
 
     private void apply(SupplierEntity entity, SupplierRequest request) {

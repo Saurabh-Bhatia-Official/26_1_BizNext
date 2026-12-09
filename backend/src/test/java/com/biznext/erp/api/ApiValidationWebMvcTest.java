@@ -567,4 +567,59 @@ class ApiValidationWebMvcTest {
                 .andExpect(jsonPath("$.status").value(500))
                 .andExpect(jsonPath("$.message").value("An unexpected server error occurred."));
     }
+
+    @Test
+    void profileEmailFormatAndSupplierDuplicatePhoneEndpointsShouldEnforceValidation() throws Exception {
+        mockMvc.perform(put("/api/users/1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "fullName": "Amrut",
+                                  "email": "amrutgmail.com"
+                                }
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.email").value("Please enter a valid email address."));
+
+        mockMvc.perform(put("/api/users/1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "fullName": "Amrut",
+                                  "email": ""
+                                }
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.email").value("Please enter a valid email address."));
+
+        when(authService.updateUser(eq(1L), any())).thenReturn(Map.of(
+                "id", 1L,
+                "full_name", "Amrut",
+                "email", "amrut@gmail.com"
+        ));
+        mockMvc.perform(put("/api/users/1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "fullName": "Amrut",
+                                  "email": "amrut@gmail.com"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.email").value("amrut@gmail.com"));
+
+        when(supplierService.create(any()))
+                .thenThrow(new ApiException("Mobile number already exists.", HttpStatus.CONFLICT));
+        mockMvc.perform(post("/api/suppliers")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "businessId": 1,
+                                  "name": "Second Supplier",
+                                  "phone": "9876543210"
+                                }
+                                """))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("Mobile number already exists."));
+    }
 }

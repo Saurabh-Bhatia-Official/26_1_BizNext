@@ -23,6 +23,11 @@ class SupplierRepository {
         _enableRemoteApi = enableRemoteApi,
         _httpClient = httpClient;
 
+  static String normalizePhone(String? phone) {
+    if (phone == null) return '';
+    return phone.replaceAll(RegExp(r'[^0-9]'), '');
+  }
+
   static bool _isConnectionError(Object error) {
     return error is SocketException ||
         error is TimeoutException ||
@@ -125,6 +130,25 @@ class SupplierRepository {
     return false;
   }
 
+  Future<bool> isPhoneNumberTaken(
+    String phone,
+    int businessId, {
+    int? excludeSupplierId,
+  }) async {
+    final normalizedTarget = normalizePhone(phone);
+    if (normalizedTarget.isEmpty) return false;
+
+    final suppliers = await getSuppliers(businessId, includeInactive: true);
+    for (final s in suppliers) {
+      if (excludeSupplierId != null && s.id == excludeSupplierId) continue;
+      final rowPhone = normalizePhone(s.phone);
+      if (rowPhone.isNotEmpty && rowPhone == normalizedTarget) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   Future<int> insertSupplier(SupplierModel supplier) async {
     final cleanName = supplier.name.trim();
     if (cleanName.isEmpty) {
@@ -148,6 +172,12 @@ class SupplierRepository {
       bankDetails: supplier.bankDetails?.trim(),
       notes: supplier.notes?.trim(),
     );
+
+    if (sanitized.phone != null &&
+        sanitized.phone!.isNotEmpty &&
+        await isPhoneNumberTaken(sanitized.phone!, sanitized.businessId)) {
+      throw const SupplierHttpException('Mobile number already exists.', 409);
+    }
 
     if (_enableRemoteApi) {
       try {
@@ -196,6 +226,16 @@ class SupplierRepository {
       bankDetails: supplier.bankDetails?.trim(),
       notes: supplier.notes?.trim(),
     );
+
+    if (sanitized.phone != null &&
+        sanitized.phone!.isNotEmpty &&
+        await isPhoneNumberTaken(
+          sanitized.phone!,
+          sanitized.businessId,
+          excludeSupplierId: sanitized.id,
+        )) {
+      throw const SupplierHttpException('Mobile number already exists.', 409);
+    }
 
     if (_enableRemoteApi) {
       try {

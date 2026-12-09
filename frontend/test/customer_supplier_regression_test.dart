@@ -7,11 +7,14 @@ import 'package:biz_next/core/constants/app_constants.dart';
 import 'package:biz_next/core/database/database_helper.dart';
 import 'package:biz_next/core/providers/theme_provider.dart';
 import 'package:biz_next/core/services/shortcut_service.dart';
+import 'package:biz_next/features/auth/models/user_model.dart';
 import 'package:biz_next/features/auth/providers/auth_provider.dart';
+import 'package:biz_next/features/auth/repositories/auth_repository.dart';
 import 'package:biz_next/features/customers/models/customer_model.dart';
 import 'package:biz_next/features/customers/repositories/customer_repository.dart';
 import 'package:biz_next/features/customers/services/customer_http_service.dart';
 import 'package:biz_next/features/notifications/repositories/notification_repository.dart';
+import 'package:biz_next/features/settings/screens/profile_screen.dart';
 import 'package:biz_next/features/suppliers/models/supplier_model.dart';
 import 'package:biz_next/features/suppliers/providers/supplier_provider.dart';
 import 'package:biz_next/features/suppliers/repositories/supplier_repository.dart';
@@ -98,6 +101,20 @@ class _FakeSupplierRepository extends SupplierRepository {
   Completer<void>? pendingGate;
 
   _FakeSupplierRepository() : super(enableRemoteApi: false);
+
+  @override
+  Future<bool> isPhoneNumberTaken(
+    String phone,
+    int businessId, {
+    int? excludeSupplierId,
+  }) async {
+    final normalized = SupplierRepository.normalizePhone(phone);
+    if (normalized.isEmpty) return false;
+    return saved.any((s) =>
+        s.businessId == businessId &&
+        (excludeSupplierId == null || s.id != excludeSupplierId) &&
+        SupplierRepository.normalizePhone(s.phone) == normalized);
+  }
 
   @override
   Future<int> insertSupplier(SupplierModel supplier) async {
@@ -504,6 +521,25 @@ void main() {
       expect(fetched1.name, 'Metro Distributors');
       expect(fetched1.pan, 'AABCU9603R');
       expect(fetched1.gstNumber, '27AABCU9603R1ZM');
+
+      // 5. Duplicate supplier phone number rejected with "Mobile number already exists."
+      expect(await repo.isPhoneNumberTaken('9876543210', 1), isTrue);
+      await expectLater(
+        repo.insertSupplier(SupplierModel(
+          businessId: 1,
+          name: 'Different Name Same Phone',
+          phone: '9876543210',
+        )),
+        throwsA(isA<SupplierHttpException>().having(
+          (e) => e.message,
+          'message',
+          'Mobile number already exists.',
+        )),
+      );
+
+      // 6. Retaining own phone on edit succeeds; taking another supplier's phone fails
+      expect(await repo.isPhoneNumberTaken('9876543210', 1, excludeSupplierId: 10), isFalse);
+      expect(await repo.isPhoneNumberTaken('9876543211', 1, excludeSupplierId: 10), isTrue);
     });
 
     test('Offline fallback saves Supplier locally when backend is unreachable', () async {
@@ -671,5 +707,161 @@ void main() {
 
       await tester.pump(const Duration(seconds: 5));
     });
+
+    testWidgets('Supplier numeric validation preserved and duplicate phone rejected before saving', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final fakeRepo = _FakeSupplierRepository()
+        ..saved.add(SupplierModel(
+          id: 99,
+          businessId: 1,
+          name: 'Existing Phone Vendor',
+          phone: '9876543210',
+        ));
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            sharedPreferencesProvider.overrideWithValue(prefs),
+            activeBusinessIdProvider.overrideWith((ref) => 1),
+            supplierRepositoryProvider.overrideWithValue(fakeRepo),
+          ],
+          child: const MaterialApp(home: AddEditSupplierScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Supplier Display Name *'),
+        'New Vendor',
+      );
+
+      // Existing numeric/length validation rejects non-10-digit input
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Phone / Mobile'),
+        '12345',
+      );
+      await tester.ensureVisible(find.byType(ElevatedButton));
+      await tester.tap(find.byType(ElevatedButton));
+      await tester.pumpAndSettle();
+      expect(find.text('Enter a valid 10-digit mobile number'), findsOneWidget);
+
+      // Duplicate phone rejected before save with "Mobile number already exists."
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Phone / Mobile'),
+        '9876543210',
+      );
+      await tester.ensureVisible(find.byType(ElevatedButton));
+      await tester.tap(find.byType(ElevatedButton));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Mobile number already exists.'), findsWidgets);
+      expect(fakeRepo.saved.length, 1);
+
+      await tester.pump(const Duration(seconds: 5));
+    });
   });
+
+  group('My Profile Email Format Validation Tests', () {
+    test('AuthRepository.validateEmail rejects empty and invalid formats and accepts valid emails without duplicate checks', () {
+      expect(AuthRepository.validateEmail(''), 'Please enter a valid email address.');
+      expect(AuthRepository.validateEmail('   '), 'Please enter a valid email address.');
+      expect(AuthRepository.validateEmail('amrutgmail.com'), 'Please enter a valid email address.');
+      expect(AuthRepository.validateEmail('amrut@gmail'), 'Please enter a valid email address.');
+      expect(AuthRepository.validateEmail('amrut@.com'), 'Please enter a valid email address.');
+      expect(AuthRepository.validateEmail('amrut@gmail.com'), isNull);
+    });
+
+    testWidgets('My Profile Edit Email rejects empty/amrutgmail.com/invalid emails and saves valid email', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final user = UserModel(
+        id: 1,
+        username: 'amrut',
+        passwordHash: 'hash',
+        fullName: 'Amrut',
+        email: 'amrut@old.com',
+        role: 'owner',
+      );
+      final otherUser = UserModel(
+        id: 2,
+        username: 'other',
+        passwordHash: 'hash',
+        fullName: 'Other User',
+        email: 'shared@gmail.com',
+        role: 'staff',
+      );
+
+      final authRepo = _InMemoryAuthRepository([user, otherUser]);
+      final authNotifier = AuthNotifier(authRepo, prefs);
+      authNotifier.state = AuthState(status: AuthStatus.authenticated, user: user);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            sharedPreferencesProvider.overrideWithValue(prefs),
+            authProvider.overrideWith((ref) => authNotifier),
+          ],
+          child: const MaterialApp(home: ProfileScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Open Edit Email dialog
+      await tester.tap(find.text('Email Address'));
+      await tester.pumpAndSettle();
+      expect(find.text('Edit Email'), findsOneWidget);
+
+      // 1. Reject incorrect format amrutgmail.com
+      await tester.enterText(find.byType(TextFormField), 'amrutgmail.com');
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      expect(find.text('Please enter a valid email address.'), findsOneWidget);
+      expect(find.text('Edit Email'), findsOneWidget);
+      expect(authNotifier.state.user?.email, 'amrut@old.com');
+
+      // 2. Reject empty email
+      await tester.enterText(find.byType(TextFormField), '   ');
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      expect(find.text('Please enter a valid email address.'), findsOneWidget);
+      expect(find.text('Edit Email'), findsOneWidget);
+
+      // 3. Reject invalid structure without TLD
+      await tester.enterText(find.byType(TextFormField), 'amrut@gmail');
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      expect(find.text('Please enter a valid email address.'), findsOneWidget);
+
+      // 4. Accept valid email even if another user uses the same email (no duplicate email validation)
+      await tester.enterText(find.byType(TextFormField), 'shared@gmail.com');
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      expect(find.text('Edit Email'), findsNothing);
+      expect(authNotifier.state.user?.email, 'shared@gmail.com');
+      expect(authRepo.usersById[1]?.email, 'shared@gmail.com');
+
+      await tester.pump(const Duration(seconds: 5));
+    });
+  });
+}
+
+class _InMemoryAuthRepository extends AuthRepository {
+  final Map<int, UserModel> usersById;
+  _InMemoryAuthRepository(List<UserModel> initial)
+      : usersById = {for (final u in initial) u.id!: u};
+
+  @override
+  Future<UserModel> updateUser(UserModel user, {bool validateEmail = false}) async {
+    final trimmedEmail = user.email?.trim();
+    if (validateEmail || (trimmedEmail != null && trimmedEmail.isNotEmpty)) {
+      final emailError = AuthRepository.validateEmail(trimmedEmail);
+      if (emailError != null) {
+        throw FormatException(emailError);
+      }
+    }
+    final sanitized = trimmedEmail != null ? user.copyWith(email: trimmedEmail) : user;
+    usersById[sanitized.id!] = sanitized;
+    return sanitized;
+  }
 }

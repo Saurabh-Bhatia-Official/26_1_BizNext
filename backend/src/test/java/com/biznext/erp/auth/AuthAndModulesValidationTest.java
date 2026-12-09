@@ -167,4 +167,35 @@ class AuthAndModulesValidationTest {
         assertEquals(HttpStatus.CONFLICT,
                 assertThrows(ApiException.class, () -> service.approveReturn(5L, 1L)).getStatus());
     }
+
+    @Test
+    void updateUser_shouldValidateEmailFormatWithoutDuplicateEmailCheck() {
+        AuthService authService = new AuthService(jdbc);
+        Map<String, Object> existingUser = Map.of(
+                "id", 1L,
+                "business_id", 1L,
+                "username", "amrut",
+                "full_name", "Amrut",
+                "email", "amrut@gmail.com",
+                "role", "owner",
+                "is_active", true
+        );
+        when(jdbc.queryForList(contains("FROM app_users WHERE id = ?"), eq(1L)))
+                .thenReturn(List.of(existingUser));
+
+        ApiException invalidFormat = assertThrows(ApiException.class, () -> authService.updateUser(
+                1L, new UpdateUserRequest("Amrut", "amrutgmail.com", null, "owner", true)));
+        assertEquals(HttpStatus.BAD_REQUEST, invalidFormat.getStatus());
+        assertEquals("Please enter a valid email address.", invalidFormat.getMessage());
+
+        ApiException emptyEmail = assertThrows(ApiException.class, () -> authService.updateUser(
+                1L, new UpdateUserRequest("Amrut", "   ", null, "owner", true)));
+        assertEquals(HttpStatus.BAD_REQUEST, emptyEmail.getStatus());
+        assertEquals("Please enter a valid email address.", emptyEmail.getMessage());
+
+        // Same valid email allowed across update without duplicate email check
+        Map<String, Object> updated = authService.updateUser(
+                1L, new UpdateUserRequest("Amrut", "shared@gmail.com", null, "owner", true));
+        assertEquals(1L, updated.get("id"));
+    }
 }

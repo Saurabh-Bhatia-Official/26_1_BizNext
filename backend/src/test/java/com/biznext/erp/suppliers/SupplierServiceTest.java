@@ -99,4 +99,44 @@ class SupplierServiceTest {
         ApiException forbidden = assertThrows(ApiException.class, () -> service.update(1L, 5L, crossBizMove));
         assertEquals(HttpStatus.FORBIDDEN, forbidden.getStatus());
     }
+
+    @Test
+    void createAndUpdateSupplier_shouldRejectDuplicatePhoneAndAllowRetainingOwnPhone() {
+        SupplierEntity existingOne = new SupplierEntity();
+        existingOne.setId(5L);
+        existingOne.setBusinessId(1L);
+        existingOne.setName("ABC Wholesalers");
+        existingOne.setPhone("9876543210");
+
+        SupplierEntity existingTwo = new SupplierEntity();
+        existingTwo.setId(6L);
+        existingTwo.setBusinessId(1L);
+        existingTwo.setName("XYZ Traders");
+        existingTwo.setPhone("9123456789");
+
+        when(repository.existsByBusinessIdAndNameIgnoreCase(1L, "Fresh Supplier")).thenReturn(false);
+        when(repository.findByBusinessIdOrderByNameAsc(1L)).thenReturn(java.util.List.of(existingOne, existingTwo));
+        when(repository.findById(5L)).thenReturn(Optional.of(existingOne));
+        when(repository.save(any(SupplierEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        // Duplicate phone on create rejected
+        SupplierRequest dupCreate = new SupplierRequest(
+                1L, "Fresh Supplier", "9876543210", "", "", "", 0.0, true);
+        ApiException dupEx = assertThrows(ApiException.class, () -> service.create(dupCreate));
+        assertEquals(HttpStatus.CONFLICT, dupEx.getStatus());
+        assertEquals("Mobile number already exists.", dupEx.getMessage());
+
+        // Retaining own phone on edit succeeds
+        SupplierRequest selfKeepPhone = new SupplierRequest(
+                1L, "ABC Wholesalers", "9876543210", "abc@test.com", "Pune", "", 100.0, true);
+        SupplierEntity updatedSelf = service.update(1L, 5L, selfKeepPhone);
+        assertEquals("9876543210", updatedSelf.getPhone());
+
+        // Editing to another supplier's phone rejected
+        SupplierRequest takeOtherPhone = new SupplierRequest(
+                1L, "ABC Wholesalers", "9123456789", "", "", "", 0.0, true);
+        ApiException editDupEx = assertThrows(ApiException.class, () -> service.update(1L, 5L, takeOtherPhone));
+        assertEquals(HttpStatus.CONFLICT, editDupEx.getStatus());
+        assertEquals("Mobile number already exists.", editDupEx.getMessage());
+    }
 }

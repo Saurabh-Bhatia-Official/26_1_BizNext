@@ -22,6 +22,8 @@ public class AuthService {
     private static final Set<String> ALLOWED_ROLES = Set.of(
             "owner", "admin", "manager", "purchase_manager", "inventory_manager", "cashier", "staff"
     );
+    private static final java.util.regex.Pattern EMAIL_PATTERN =
+            java.util.regex.Pattern.compile("^[^@\\s]+@(?:[A-Za-z0-9-]+\\.)+[A-Za-z]{2,}$");
 
     private static final String SAFE_USER_COLUMNS =
             "id, business_id, username, full_name, email, phone, role, is_active, "
@@ -165,12 +167,16 @@ public class AuthService {
     @Transactional
     public Map<String, Object> updateUser(Long id, UpdateUserRequest request) {
         getUser(id);
+        String email = request.email() == null ? "" : request.email().trim();
+        if (email.isEmpty() || !EMAIL_PATTERN.matcher(email).matches()) {
+            throw new ApiException("Please enter a valid email address.", HttpStatus.BAD_REQUEST);
+        }
         String role = normalizeRole(request.role(), "staff");
         boolean active = request.active() == null || request.active();
         jdbc.update(
                 "UPDATE app_users SET full_name = ?, email = ?, phone = ?, role = ?, is_active = ? WHERE id = ?",
                 request.fullName().trim(),
-                emptyToNull(request.email()),
+                email,
                 emptyToNull(request.phone()),
                 role,
                 active,

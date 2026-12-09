@@ -75,7 +75,10 @@ class MediaMigrationService {
         skipped++;
       } else {
         try {
-          final secureUrl = await MediaUploadService.uploadMedia(item.path);
+          final secureUrl = await MediaUploadService.uploadMedia(
+            item.path,
+            throwOnError: true,
+          );
           final count = await db.update(item.table, {item.column: secureUrl}, item.id);
           if (count > 0) {
             migrated++;

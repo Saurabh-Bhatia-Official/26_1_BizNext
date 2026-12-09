@@ -34,6 +34,7 @@ class _AddEditSupplierScreenState extends ConsumerState<AddEditSupplierScreen> {
   late final TextEditingController _bankDetailsCtrl;
   late final TextEditingController _notesCtrl;
   bool _isSaving = false;
+  String? _phoneDuplicateError;
 
   bool get isEditing => widget.supplier != null;
 
@@ -55,10 +56,18 @@ class _AddEditSupplierScreenState extends ConsumerState<AddEditSupplierScreen> {
     _openingBalanceCtrl = TextEditingController(text: s != null ? s.openingBalance.toString() : '0');
     _bankDetailsCtrl = TextEditingController(text: s?.bankDetails ?? '');
     _notesCtrl = TextEditingController(text: s?.notes ?? '');
+    _phoneCtrl.addListener(_clearPhoneDuplicateError);
+  }
+
+  void _clearPhoneDuplicateError() {
+    if (_phoneDuplicateError != null && mounted) {
+      setState(() => _phoneDuplicateError = null);
+    }
   }
 
   @override
   void dispose() {
+    _phoneCtrl.removeListener(_clearPhoneDuplicateError);
     for (final c in [
       _nameCtrl, _companyCtrl, _contactPersonCtrl, _phoneCtrl, _emailCtrl,
       _addressCtrl, _stateCtrl, _gstCtrl, _panCtrl, _paymentTermsCtrl,
@@ -179,6 +188,10 @@ class _AddEditSupplierScreenState extends ConsumerState<AddEditSupplierScreen> {
 
     if (!RegExp(r'^[6-9][0-9]{9}$').hasMatch(phone)) {
       return 'Enter a valid 10-digit mobile number';
+    }
+
+    if (_phoneDuplicateError != null) {
+      return _phoneDuplicateError;
     }
 
     return null;
@@ -422,11 +435,33 @@ class _AddEditSupplierScreenState extends ConsumerState<AddEditSupplierScreen> {
 
   Future<void> _save() async {
     if (_isSaving) return;
+    if (_phoneDuplicateError != null) {
+      setState(() => _phoneDuplicateError = null);
+    }
     if (!_formKey.currentState!.validate()) return;
 
     setState(() => _isSaving = true);
     try {
       final businessId = ref.read(activeBusinessIdProvider);
+      final rawPhone = _phoneCtrl.text.trim();
+      if (rawPhone.isNotEmpty) {
+        final phoneTaken = await ref.read(supplierRepositoryProvider).isPhoneNumberTaken(
+          rawPhone,
+          businessId,
+          excludeSupplierId: widget.supplier?.id,
+        );
+        if (!mounted) return;
+        if (phoneTaken) {
+          setState(() => _phoneDuplicateError = 'Mobile number already exists.');
+          _formKey.currentState?.validate();
+          AppAlert.error(ref, 'Mobile number already exists.');
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Mobile number already exists.'), backgroundColor: Colors.red),
+          );
+          return;
+        }
+      }
+
       final openingBal = double.tryParse(_openingBalanceCtrl.text.trim()) ?? 0;
       final supplier = SupplierModel(
         id: widget.supplier?.id,

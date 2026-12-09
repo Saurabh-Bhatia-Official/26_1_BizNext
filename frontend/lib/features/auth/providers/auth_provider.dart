@@ -248,11 +248,14 @@ class AuthNotifier extends StateNotifier<AuthState> {
     }
   }
 
-  Future<bool> updateProfile(UserModel user) async {
+  Future<bool> updateProfile(UserModel user, {bool validateEmail = false}) async {
     try {
-      final updated = await _repo.updateUser(user);
+      final updated = await _repo.updateUser(user, validateEmail: validateEmail);
       state = state.copyWith(user: updated);
       return true;
+    } on FormatException catch (e) {
+      state = state.copyWith(error: e.message);
+      return false;
     } catch (e) {
       state = state.copyWith(error: 'Failed to update profile: ${e.toString()}');
       return false;

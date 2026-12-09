@@ -7,6 +7,7 @@ import '../../../core/providers/theme_provider.dart';
 import '../../../core/widgets/app_shell.dart';
 import '../../../core/providers/notification_provider.dart';
 import '../../auth/providers/auth_provider.dart';
+import '../../auth/repositories/auth_repository.dart';
 import '../../../core/database/database_helper.dart';
 
 class ProfileScreen extends ConsumerWidget {
@@ -65,11 +66,26 @@ class ProfileScreen extends ConsumerWidget {
                   label: 'Email Address',
                   value: user?.email ?? 'Not set',
                   icon: Icons.email_rounded,
-                  onTap: () => _showEditDialog(context, ref, 'Email', user?.email ?? '', (v) async {
-                    if (user == null) return;
-                    final success = await ref.read(authProvider.notifier).updateProfile(user.copyWith(email: v));
-                    if (success) AppAlert.success(ref, 'Email updated successfully');
-                  }),
+                  onTap: () => _showEditDialog(
+                    context,
+                    ref,
+                    'Email',
+                    user?.email ?? '',
+                    (v) async {
+                      if (user == null) return;
+                      final success = await ref
+                          .read(authProvider.notifier)
+                          .updateProfile(user.copyWith(email: v), validateEmail: true);
+                      if (success) {
+                        AppAlert.success(ref, 'Email updated successfully');
+                      } else {
+                        final err = ref.read(authProvider).error;
+                        AppAlert.error(ref, err ?? 'Please enter a valid email address.');
+                      }
+                    },
+                    keyboardType: TextInputType.emailAddress,
+                    validator: AuthRepository.validateEmail,
+                  ),
                 ),
                 _ProfileTile(
                   label: 'Username',
@@ -108,23 +124,41 @@ class ProfileScreen extends ConsumerWidget {
     );
   }
 
-  void _showEditDialog(BuildContext context, WidgetRef ref, String title, String current, Function(String) onSave) {
+  void _showEditDialog(
+    BuildContext context,
+    WidgetRef ref,
+    String title,
+    String current,
+    Future<void> Function(String) onSave, {
+    TextInputType? keyboardType,
+    String? Function(String?)? validator,
+  }) {
+    final formKey = GlobalKey<FormState>();
     final ctrl = TextEditingController(text: current);
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text('Edit $title'),
-        content: TextField(
-          controller: ctrl,
-          decoration: InputDecoration(hintText: 'Enter new $title'),
-          autofocus: true,
+        content: Form(
+          key: formKey,
+          autovalidateMode: AutovalidateMode.onUserInteraction,
+          child: TextFormField(
+            controller: ctrl,
+            keyboardType: keyboardType,
+            validator: validator,
+            decoration: InputDecoration(hintText: 'Enter new $title'),
+            autofocus: true,
+          ),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
           ElevatedButton(
-            onPressed: () {
-              onSave(ctrl.text.trim());
+            onPressed: () async {
+              if (!(formKey.currentState?.validate() ?? true)) {
+                return;
+              }
               Navigator.pop(ctx);
+              await onSave(ctrl.text.trim());
             },
             child: const Text('Save'),
           ),
