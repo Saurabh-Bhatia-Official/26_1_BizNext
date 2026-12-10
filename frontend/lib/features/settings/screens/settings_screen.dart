@@ -30,6 +30,41 @@ import '../../inventory/providers/inventory_provider.dart';
 import '../../inventory/repositories/product_repository.dart';
 import '../../inventory/models/product_model.dart';
 
+
+bool isValidIndianPhone(String value) {
+  final phone = value.trim().replaceAll(RegExp(r'[\s-]'), '');
+
+  final normalized = phone.startsWith('+91')
+      ? phone.substring(3)
+      : phone.startsWith('91') && phone.length == 12
+          ? phone.substring(2)
+          : phone;
+
+  return RegExp(r'^[6-9][0-9]{9}$').hasMatch(normalized);
+}
+
+bool isValidGstin(String value) {
+  final gstin = value.trim().toUpperCase();
+
+  if (!RegExp(
+    r'^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$',
+  ).hasMatch(gstin)) {
+    return false;
+  }
+
+  const chars = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  int factor = 2;
+  int sum = 0;
+
+  for (int i = 13; i >= 0; i--) {
+    final product = chars.indexOf(gstin[i]) * factor;
+    sum += (product ~/ 36) + (product % 36);
+    factor = factor == 2 ? 1 : 2;
+  }
+
+  final checkCode = (36 - (sum % 36)) % 36;
+  return gstin[14] == chars[checkCode];
+}
 class PermissionNotifier extends StateNotifier<PermissionStatus> {
   final Permission _permission;
   PermissionNotifier(this._permission) : super(PermissionStatus.denied) {
@@ -676,30 +711,85 @@ class SettingsScreen extends ConsumerWidget {
     );
   }
 
-  void _showEditDialog(BuildContext context, WidgetRef ref, String title, String current, Function(String) onSave) {
-    final ctrl = TextEditingController(text: current);
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('Edit $title'),
-        content: TextField(
+void _showEditDialog(
+  BuildContext context,
+  WidgetRef ref,
+  String title,
+  String current,
+  Function(String) onSave,
+) {
+  final ctrl = TextEditingController(text: current);
+  final formKey = GlobalKey<FormState>();
+
+  showDialog(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: Text('Edit $title'),
+      content: Form(
+        key: formKey,
+        child: TextFormField(
           controller: ctrl,
-          decoration: InputDecoration(hintText: 'Enter new $title'),
           autofocus: true,
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-          ElevatedButton(
-            onPressed: () {
-              onSave(ctrl.text.trim());
-              Navigator.pop(ctx);
-            },
-            child: const Text('Save'),
+          textCapitalization: title == 'GST Number'
+              ? TextCapitalization.characters
+              : TextCapitalization.none,
+          decoration: InputDecoration(
+            hintText: 'Enter new $title',
+            border: const OutlineInputBorder(),
           ),
-        ],
+          validator: (value) {
+            final input = value?.trim() ?? '';
+
+            if (title == 'Phone') {
+              if (input.isEmpty) {
+                return 'Phone number is required';
+              }
+              if (!isValidIndianPhone(input)) {
+                return 'Enter a valid 10-digit Indian mobile number';
+              }
+            }
+
+            if (title == 'GST Number') {
+              if (input.isEmpty) {
+                return 'GSTIN is required';
+              }
+              if (!isValidGstin(input)) {
+                return 'Enter a valid 15-character GSTIN';
+              }
+            }
+
+            return null;
+          },
+        ),
       ),
-    );
-  }
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(ctx),
+          child: const Text('Cancel'),
+        ),
+        ElevatedButton(
+          onPressed: () {
+            if (formKey.currentState!.validate()) {
+              onSave(
+                title == 'GST Number'
+                    ? ctrl.text.trim().toUpperCase()
+                    : ctrl.text.trim(),
+              );
+              Navigator.pop(ctx);
+            }
+          },
+          child: const Text('Save'),
+        ),
+      ],
+    ),
+  ).whenComplete(() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      ctrl.dispose();
+    });
+  });
+}
+
+
 
   void _confirmReset(BuildContext context, WidgetRef ref) {
     showDialog(

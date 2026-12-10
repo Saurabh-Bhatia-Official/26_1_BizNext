@@ -9,6 +9,51 @@ import '../models/business_model.dart';
 import '../providers/auth_provider.dart';
 import '../../../core/widgets/searchable_dropdown.dart';
 
+
+bool isValidIndianPhone(String value) {
+  final normalized = value.trim().replaceAll(RegExp(r'[\s-]'), '');
+
+  final phone = normalized.startsWith('+91')
+      ? normalized.substring(3)
+      : normalized.startsWith('91') && normalized.length == 12
+          ? normalized.substring(2)
+          : normalized;
+
+  return RegExp(r'^[6-9][0-9]{9}$').hasMatch(phone);
+}
+
+bool isValidEmail(String value) {
+  return RegExp(
+    r'^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$',
+  ).hasMatch(value.trim());
+}
+
+bool isValidGstin(String value) {
+  final gstin = value.trim().toUpperCase();
+
+  final pattern = RegExp(
+    r'^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$',
+  );
+
+  if (!pattern.hasMatch(gstin)) return false;
+
+  const chars = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  int factor = 2;
+  int sum = 0;
+
+  for (int i = 13; i >= 0; i--) {
+    final code = chars.indexOf(gstin[i]);
+    final product = code * factor;
+
+    sum += (product ~/ 36) + (product % 36);
+    factor = factor == 2 ? 1 : 2;
+  }
+
+  final checkCode = (36 - (sum % 36)) % 36;
+
+  return gstin[14] == chars[checkCode];
+}
+
 class CreateBusinessScreen extends ConsumerStatefulWidget {
   final BusinessModel? initialBusiness;
   const CreateBusinessScreen({super.key, this.initialBusiness});
@@ -191,23 +236,45 @@ class _CreateBusinessScreenState extends ConsumerState<CreateBusinessScreen> {
                     isDark: isDark,
                     isPhone: isPhone,
                     children: [
-                      _AuthInput(
-                        controller: _phoneCtrl,
-                        label: 'Primary Phone Number',
-                        icon: Icons.phone_rounded,
-                        hint: 'e.g. +91 98765 43210',
-                        isDark: isDark,
-                        isPhone: isPhone,
-                      ),
+                    
+_AuthInput(
+  controller: _phoneCtrl,
+  label: 'Primary Phone Number',
+  icon: Icons.phone_rounded,
+  hint: 'e.g. +91 98765 43210',
+  isDark: isDark,
+  isPhone: isPhone,
+  validator: (v) {
+    if (v == null || v.trim().isEmpty) {
+      return 'Phone number is required';
+    }
+    if (!isValidIndianPhone(v)) {
+      return 'Enter a valid 10-digit Indian mobile number';
+    }
+    return null;
+  },
+),
+
                       SizedBox(height: isPhone ? 14 : 20),
-                      _AuthInput(
-                        controller: _emailCtrl,
-                        label: 'Official Email Address',
-                        icon: Icons.email_rounded,
-                        hint: 'e.g. billing@company.com',
-                        isDark: isDark,
-                        isPhone: isPhone,
-                      ),
+                    
+_AuthInput(
+  controller: _emailCtrl,
+  label: 'Official Email Address',
+  icon: Icons.email_rounded,
+  hint: 'e.g. billing@company.com',
+  isDark: isDark,
+  isPhone: isPhone,
+  validator: (v) {
+    if (v == null || v.trim().isEmpty) {
+      return 'Email address is required';
+    }
+    if (!isValidEmail(v)) {
+      return 'Enter a valid email address';
+    }
+    return null;
+  },
+),
+
                       SizedBox(height: isPhone ? 14 : 20),
                       _AuthInput(
                         controller: _addressCtrl,
@@ -226,14 +293,25 @@ class _CreateBusinessScreenState extends ConsumerState<CreateBusinessScreen> {
                     isDark: isDark,
                     isPhone: isPhone,
                     children: [
-                      _AuthInput(
-                        controller: _gstCtrl,
-                        label: 'GST Identification Number (GSTIN)',
-                        icon: Icons.receipt_long_rounded,
-                        hint: 'e.g. 27AAAAA0000A1Z5 (Optional)',
-                        isDark: isDark,
-                        isPhone: isPhone,
-                      ),
+                     
+_AuthInput(
+  controller: _gstCtrl,
+  label: 'GST Identification Number (GSTIN)',
+  icon: Icons.receipt_long_rounded,
+  hint: 'Enter 15-character GSTIN',
+  isDark: isDark,
+  isPhone: isPhone,
+  validator: (v) {
+    if (v == null || v.trim().isEmpty) {
+      return 'GSTIN is required';
+    }
+    if (!isValidGstin(v)) {
+      return 'Enter a valid 15-character GSTIN';
+    }
+    return null;
+  },
+),
+
                     ],
                   ),
                   SizedBox(height: isPhone ? 24 : 40),

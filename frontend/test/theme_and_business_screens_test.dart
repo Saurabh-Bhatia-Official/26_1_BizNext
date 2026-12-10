@@ -80,6 +80,99 @@ void main() {
       expect(find.text('Enter organization details, contact information, and tax parameters'), findsOneWidget);
     });
 
+testWidgets('Shows required errors for empty phone, email and GSTIN',
+    (tester) async {
+  SharedPreferences.setMockInitialValues({});
+  final prefs = await SharedPreferences.getInstance();
+
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [
+        sharedPreferencesProvider.overrideWithValue(prefs),
+      ],
+      child: const MaterialApp(home: CreateBusinessScreen()),
+    ),
+  );
+
+  await tester.pumpAndSettle();
+
+  await tester.ensureVisible(
+    find.text('Complete Workspace Registration'),
+  );
+  await tester.tap(find.text('Complete Workspace Registration'));
+  await tester.pumpAndSettle();
+
+  expect(find.text('Phone number is required'), findsOneWidget);
+  expect(find.text('Email address is required'), findsOneWidget);
+  expect(find.text('GSTIN is required'), findsOneWidget);
+});
+
+testWidgets('Rejects invalid phone number and email',
+    (tester) async {
+  SharedPreferences.setMockInitialValues({});
+  final prefs = await SharedPreferences.getInstance();
+
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [
+        sharedPreferencesProvider.overrideWithValue(prefs),
+      ],
+      child: const MaterialApp(home: CreateBusinessScreen()),
+    ),
+  );
+
+  await tester.pumpAndSettle();
+
+  final fields = find.byType(TextFormField);
+
+  await tester.enterText(fields.at(1), '1234567890');
+  await tester.enterText(fields.at(2), 'invalid-email');
+  await tester.enterText(fields.at(4), '27AAAAA0000A1Z5');
+
+  await tester.ensureVisible(
+    find.text('Complete Workspace Registration'),
+  );
+  await tester.tap(find.text('Complete Workspace Registration'));
+  await tester.pumpAndSettle();
+
+  expect(
+    find.text('Enter a valid 10-digit Indian mobile number'),
+    findsOneWidget,
+  );
+  expect(find.text('Enter a valid email address'), findsOneWidget);
+});
+
+testWidgets('Rejects invalid GSTIN',
+    (tester) async {
+  SharedPreferences.setMockInitialValues({});
+  final prefs = await SharedPreferences.getInstance();
+
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [
+        sharedPreferencesProvider.overrideWithValue(prefs),
+      ],
+      child: const MaterialApp(home: CreateBusinessScreen()),
+    ),
+  );
+
+  await tester.pumpAndSettle();
+
+  final fields = find.byType(TextFormField);
+  await tester.enterText(fields.at(4), 'INVALIDGST');
+
+  await tester.ensureVisible(
+    find.text('Complete Workspace Registration'),
+  );
+  await tester.tap(find.text('Complete Workspace Registration'));
+  await tester.pumpAndSettle();
+
+  expect(
+    find.text('Enter a valid 15-character GSTIN'),
+    findsOneWidget,
+  );
+});
+
     testWidgets('Adapts responsively on phone viewport without overflow', (tester) async {
       tester.view.physicalSize = const Size(360, 780);
       tester.view.devicePixelRatio = 1.0;
