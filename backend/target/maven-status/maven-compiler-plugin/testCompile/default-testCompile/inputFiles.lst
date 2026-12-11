@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 D:\26_1_BizNext-master\backend\src\test\java\com\biznext\customer\CustomerServiceTest.java
 D:\26_1_BizNext-master\backend\src\test\java\com\biznext\erp\api\ApiValidationWebMvcTest.java
 D:\26_1_BizNext-master\backend\src\test\java\com\biznext\erp\auth\AuthAndModulesValidationTest.java
@@ -12,3 +13,26 @@ D:\26_1_BizNext-master\backend\src\test\java\com\biznext\erp\ProductServiceTest.
 D:\26_1_BizNext-master\backend\src\test\java\com\biznext\erp\SalesReturnServiceTest.java
 D:\26_1_BizNext-master\backend\src\test\java\com\biznext\erp\suppliers\SupplierServiceTest.java
 D:\26_1_BizNext-master\backend\src\test\java\com\biznext\erp\transactions\SalesAndPurchaseServiceValidationTest.java
+=======
+<<<<<<< HEAD
+C:\Users\INTEL\Desktop\26_1_BizNext\backend\src\test\java\com\biznext\customer\CustomerServiceTest.java
+C:\Users\INTEL\Desktop\26_1_BizNext\backend\src\test\java\com\biznext\erp\database\ApiInvestigationTest.java
+C:\Users\INTEL\Desktop\26_1_BizNext\backend\src\test\java\com\biznext\erp\database\DatabaseConfigurationTest.java
+C:\Users\INTEL\Desktop\26_1_BizNext\backend\src\test\java\com\biznext\erp\database\HibernateContextIntegrationTest.java
+C:\Users\INTEL\Desktop\26_1_BizNext\backend\src\test\java\com\biznext\erp\database\NeonConnectivityIntegrationTest.java
+C:\Users\INTEL\Desktop\26_1_BizNext\backend\src\test\java\com\biznext\erp\InventoryMovementServiceTest.java
+C:\Users\INTEL\Desktop\26_1_BizNext\backend\src\test\java\com\biznext\erp\JournalEntryServiceTest.java
+C:\Users\INTEL\Desktop\26_1_BizNext\backend\src\test\java\com\biznext\erp\ProductServiceTest.java
+C:\Users\INTEL\Desktop\26_1_BizNext\backend\src\test\java\com\biznext\erp\SalesReturnServiceTest.java
+=======
+C:\Users\INTEL\Downloads\26_1_BizNext-master\backend\src\test\java\com\biznext\customer\CustomerServiceTest.java
+C:\Users\INTEL\Downloads\26_1_BizNext-master\backend\src\test\java\com\biznext\erp\database\ApiInvestigationTest.java
+C:\Users\INTEL\Downloads\26_1_BizNext-master\backend\src\test\java\com\biznext\erp\database\DatabaseConfigurationTest.java
+C:\Users\INTEL\Downloads\26_1_BizNext-master\backend\src\test\java\com\biznext\erp\database\HibernateContextIntegrationTest.java
+C:\Users\INTEL\Downloads\26_1_BizNext-master\backend\src\test\java\com\biznext\erp\database\NeonConnectivityIntegrationTest.java
+C:\Users\INTEL\Downloads\26_1_BizNext-master\backend\src\test\java\com\biznext\erp\InventoryMovementServiceTest.java
+C:\Users\INTEL\Downloads\26_1_BizNext-master\backend\src\test\java\com\biznext\erp\JournalEntryServiceTest.java
+C:\Users\INTEL\Downloads\26_1_BizNext-master\backend\src\test\java\com\biznext\erp\ProductServiceTest.java
+C:\Users\INTEL\Downloads\26_1_BizNext-master\backend\src\test\java\com\biznext\erp\SalesReturnServiceTest.java
+>>>>>>> 2677e94c5fc060299fcdb43ab1d322135efcdb1c
+>>>>>>> origin/sub_main
