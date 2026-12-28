@@ -226,6 +226,9 @@ class AuthNotifier extends StateNotifier<AuthState> {
         userId: state.user!.id!,
       );
       return true;
+    } on FormatException catch (e) {
+      state = state.copyWith(error: e.message);
+      return false;
     } catch (e) {
       state = state.copyWith(error: 'Failed to create business: ${e.toString()}');
       return false;
@@ -237,11 +240,24 @@ class AuthNotifier extends StateNotifier<AuthState> {
     state = state.copyWith(activeBusiness: business);
   }
 
-  Future<bool> updateActiveBusiness(BusinessModel business) async {
+  Future<bool> updateActiveBusiness(
+    BusinessModel business, {
+    bool validatePhone = true,
+    bool validateEmail = true,
+    bool validateGst = true,
+  }) async {
     try {
-      await _repo.updateBusiness(business);
-      state = state.copyWith(activeBusiness: business);
+      final updated = await _repo.updateBusiness(
+        business,
+        validatePhone: validatePhone,
+        validateEmail: validateEmail,
+        validateGst: validateGst,
+      );
+      state = state.copyWith(activeBusiness: updated);
       return true;
+    } on FormatException catch (e) {
+      state = state.copyWith(error: e.message);
+      return false;
     } catch (e) {
       state = state.copyWith(error: 'Failed to update business: ${e.toString()}');
       return false;
@@ -262,10 +278,23 @@ class AuthNotifier extends StateNotifier<AuthState> {
     }
   }
 
-  Future<bool> updateBusiness(BusinessModel business) async {
+  Future<bool> updateBusiness(
+    BusinessModel business, {
+    bool validatePhone = true,
+    bool validateEmail = true,
+    bool validateGst = true,
+  }) async {
     try {
-      await _repo.updateBusiness(business);
+      await _repo.updateBusiness(
+        business,
+        validatePhone: validatePhone,
+        validateEmail: validateEmail,
+        validateGst: validateGst,
+      );
       return true;
+    } on FormatException catch (e) {
+      state = state.copyWith(error: e.message);
+      return false;
     } catch (e) {
       state = state.copyWith(error: 'Failed to update business: ${e.toString()}');
       return false;

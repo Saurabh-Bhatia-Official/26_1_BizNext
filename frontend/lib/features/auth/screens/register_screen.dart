@@ -1,6 +1,7 @@
 // lib/features/auth/screens/register_screen.dart
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/providers/notification_provider.dart';
@@ -23,7 +24,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   final _passwordCtrl = TextEditingController();
   final _emailCtrl = TextEditingController();
   final _phoneCtrl = TextEditingController();
-  
+
   bool _obscurePassword = true;
   bool _isLoading = false;
   late ConfettiController _confettiController;
@@ -48,7 +49,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   Future<void> _register() async {
     if (!_formKey.currentState!.validate()) return;
     setState(() => _isLoading = true);
-    
+
     final username = _usernameCtrl.text.trim();
     final password = _passwordCtrl.text;
 
@@ -65,9 +66,9 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     if (ok && mounted) {
       _confettiController.play();
       AppAlert.success(ref, 'Account created successfully! Welcome!');
-      
+
       await Future.delayed(const Duration(seconds: 3));
-      
+
       if (mounted) {
         await ref.read(authProvider.notifier).login(username, password);
         if (mounted) {
@@ -90,11 +91,11 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
         children: [
           // ── Background ──
           Container(color: const Color(0xFF0F0F1A)),
-          
+
           // ── Glow Orbs ──
           Positioned(top: -100, left: -100, child: _GlowOrb(color: AppColors.primary, size: 400)),
           Positioned(bottom: -150, right: -100, child: _GlowOrb(color: AppColors.accent, size: 500)),
-          
+
           // ── Back Button ──
           if (Navigator.canPop(context))
             Positioned(
@@ -108,46 +109,46 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                 ),
               ),
             ),
-          
+
           // ── Main Content ──
           Center(
             child: SingleChildScrollView(
               padding: EdgeInsets.symmetric(horizontal: isWide ? 24 : 12, vertical: 24),
-              child: isWide 
-                ? Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      const Expanded(child: _BrandingSection()),
-                      const SizedBox(width: 80),
-                      _RegisterCard(
-                        formKey: _formKey,
-                        fullNameCtrl: _fullNameCtrl,
-                        usernameCtrl: _usernameCtrl,
-                        passwordCtrl: _passwordCtrl,
-                        emailCtrl: _emailCtrl,
-                        phoneCtrl: _phoneCtrl,
-                        isLoading: _isLoading,
-                        obscurePassword: _obscurePassword,
-                        onTogglePassword: () => setState(() => _obscurePassword = !_obscurePassword),
-                        onRegister: _register,
-                      ),
-                    ],
-                  )
-                : _RegisterCard(
-                    formKey: _formKey,
-                    fullNameCtrl: _fullNameCtrl,
-                    usernameCtrl: _usernameCtrl,
-                    passwordCtrl: _passwordCtrl,
-                    emailCtrl: _emailCtrl,
-                    phoneCtrl: _phoneCtrl,
-                    isLoading: _isLoading,
-                    obscurePassword: _obscurePassword,
-                    onTogglePassword: () => setState(() => _obscurePassword = !_obscurePassword),
-                    onRegister: _register,
-                  ),
+              child: isWide
+                  ? Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        const Expanded(child: _BrandingSection()),
+                        const SizedBox(width: 80),
+                        _RegisterCard(
+                          formKey: _formKey,
+                          fullNameCtrl: _fullNameCtrl,
+                          usernameCtrl: _usernameCtrl,
+                          passwordCtrl: _passwordCtrl,
+                          emailCtrl: _emailCtrl,
+                          phoneCtrl: _phoneCtrl,
+                          isLoading: _isLoading,
+                          obscurePassword: _obscurePassword,
+                          onTogglePassword: () => setState(() => _obscurePassword = !_obscurePassword),
+                          onRegister: _register,
+                        ),
+                      ],
+                    )
+                  : _RegisterCard(
+                      formKey: _formKey,
+                      fullNameCtrl: _fullNameCtrl,
+                      usernameCtrl: _usernameCtrl,
+                      passwordCtrl: _passwordCtrl,
+                      emailCtrl: _emailCtrl,
+                      phoneCtrl: _phoneCtrl,
+                      isLoading: _isLoading,
+                      obscurePassword: _obscurePassword,
+                      onTogglePassword: () => setState(() => _obscurePassword = !_obscurePassword),
+                      onRegister: _register,
+                    ),
             ),
           ),
-          
+
           // Back Button
           Positioned(
             top: 40,
@@ -158,7 +159,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
             ),
           ),
           const NotificationOverlay(),
-          
+
           // Confetti overlay
           Align(
             alignment: Alignment.topCenter,
@@ -230,10 +231,10 @@ class _RegisterCard extends StatelessWidget {
               label: 'Full Name',
               icon: Icons.person_outline_rounded,
               hint: 'John Doe',
-              validator: (v) => v?.isEmpty == true ? 'Full name required' : null,
+              validator: (v) => v?.trim().isEmpty == true ? 'Full name required' : null,
             ),
             const SizedBox(height: 20),
-             isWide
+            isWide
                 ? Row(
                     children: [
                       Expanded(
@@ -242,7 +243,7 @@ class _RegisterCard extends StatelessWidget {
                           label: 'Username',
                           icon: Icons.alternate_email_rounded,
                           hint: 'johndoe',
-                          validator: (v) => v?.isEmpty == true ? 'Required' : null,
+                          validator: (v) => v?.trim().isEmpty == true ? 'Required' : null,
                         ),
                       ),
                       const SizedBox(width: 16),
@@ -267,7 +268,7 @@ class _RegisterCard extends StatelessWidget {
                         label: 'Username',
                         icon: Icons.alternate_email_rounded,
                         hint: 'johndoe',
-                        validator: (v) => v?.isEmpty == true ? 'Required' : null,
+                        validator: (v) => v?.trim().isEmpty == true ? 'Required' : null,
                       ),
                       const SizedBox(height: 20),
                       _AuthField(
@@ -288,13 +289,39 @@ class _RegisterCard extends StatelessWidget {
               label: 'Email Address (Optional)',
               icon: Icons.email_outlined,
               hint: 'john@example.com',
+              keyboardType: TextInputType.emailAddress,
+              inputFormatters: [
+                FilteringTextInputFormatter.deny(RegExp(r'\s')),
+              ],
+              validator: (v) {
+                final email = v?.trim() ?? '';
+                if (email.isEmpty) return null;
+                final emailRegex = RegExp(r'^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$');
+                if (!emailRegex.hasMatch(email)) {
+                  return 'Enter a valid email address';
+                }
+                return null;
+              },
             ),
             const SizedBox(height: 20),
             _AuthField(
               controller: phoneCtrl,
               label: 'Phone Number (Optional)',
               icon: Icons.phone_outlined,
-              hint: '+1...',
+              hint: '9876543210',
+              keyboardType: TextInputType.phone,
+              inputFormatters: [
+                FilteringTextInputFormatter.digitsOnly,
+                LengthLimitingTextInputFormatter(10),
+              ],
+              validator: (v) {
+                final phone = v?.trim() ?? '';
+                if (phone.isEmpty) return null;
+                if (!RegExp(r'^[6-9]\d{9}$').hasMatch(phone)) {
+                  return 'Enter a valid 10-digit mobile number';
+                }
+                return null;
+              },
             ),
             const SizedBox(height: 40),
             SizedBox(
@@ -309,16 +336,16 @@ class _RegisterCard extends StatelessWidget {
                   elevation: 8,
                   shadowColor: AppColors.primary.withValues(alpha: 0.5),
                 ),
-                child: isLoading 
-                  ? const CircularProgressIndicator(color: Colors.white)
-                  : const Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Text('Get Started', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
-                        SizedBox(width: 12),
-                        Icon(Icons.rocket_launch_rounded, size: 20),
-                      ],
-                    ),
+                child: isLoading
+                    ? const CircularProgressIndicator(color: Colors.white)
+                    : const Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text('Get Started', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+                          SizedBox(width: 12),
+                          Icon(Icons.rocket_launch_rounded, size: 20),
+                        ],
+                      ),
               ),
             ),
             const SizedBox(height: 24),
@@ -379,8 +406,21 @@ class _AuthField extends StatelessWidget {
   final bool obscure;
   final VoidCallback? onToggle;
   final String? Function(String?)? validator;
+  final TextInputType? keyboardType;
+  final List<TextInputFormatter>? inputFormatters;
 
-  const _AuthField({required this.controller, required this.label, required this.hint, required this.icon, this.isPassword = false, this.obscure = false, this.onToggle, this.validator});
+  const _AuthField({
+    required this.controller,
+    required this.label,
+    required this.hint,
+    required this.icon,
+    this.isPassword = false,
+    this.obscure = false,
+    this.onToggle,
+    this.validator,
+    this.keyboardType,
+    this.inputFormatters,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -393,6 +433,8 @@ class _AuthField extends StatelessWidget {
           controller: controller,
           obscureText: obscure,
           validator: validator,
+          keyboardType: keyboardType,
+          inputFormatters: inputFormatters,
           style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
           decoration: InputDecoration(
             hintText: hint,
@@ -432,7 +474,8 @@ class _GlowOrb extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: size, height: size,
+      width: size,
+      height: size,
       decoration: BoxDecoration(shape: BoxShape.circle, gradient: RadialGradient(colors: [color.withValues(alpha: 0.12), Colors.transparent])),
     );
   }

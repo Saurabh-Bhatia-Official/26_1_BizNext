@@ -42,6 +42,7 @@ public class BusinessService {
 
     @Transactional
     public Map<String, Object> create(BusinessRequest request) {
+        validateRequest(request);
         if (request.ownerId() != null) {
             verifyOwnerExists(request.ownerId());
         }
@@ -49,6 +50,9 @@ public class BusinessService {
         String type = defaultIfBlank(request.type(), "Retail Shop");
         String currency = normalizeCurrency(request.currency());
         String currencySymbol = defaultIfBlank(request.currencySymbol(), "₹");
+        String phone = request.phone().trim();
+        String email = request.email().trim();
+        String gstNumber = BusinessValidator.normalizeGstin(request.gstNumber());
 
         Number id = jdbc.queryForObject(
                 "INSERT INTO businesses (name, type, address, phone, email, gst_number, currency, currency_symbol, owner_id) "
@@ -57,9 +61,9 @@ public class BusinessService {
                 name,
                 type,
                 emptyToNull(request.address()),
-                emptyToNull(request.phone()),
-                emptyToNull(request.email()),
-                emptyToNull(request.gstNumber()),
+                phone,
+                email,
+                gstNumber,
                 currency,
                 currencySymbol,
                 request.ownerId());
@@ -77,6 +81,7 @@ public class BusinessService {
 
     @Transactional
     public Map<String, Object> update(Long id, BusinessRequest request) {
+        validateRequest(request);
         Map<String, Object> existing = get(id);
         if (request.ownerId() != null) {
             verifyOwnerExists(request.ownerId());
@@ -91,6 +96,9 @@ public class BusinessService {
         String type = defaultIfBlank(request.type(), "Retail Shop");
         String currency = normalizeCurrency(request.currency());
         String currencySymbol = defaultIfBlank(request.currencySymbol(), "₹");
+        String phone = request.phone().trim();
+        String email = request.email().trim();
+        String gstNumber = BusinessValidator.normalizeGstin(request.gstNumber());
 
         jdbc.update(
                 "UPDATE businesses SET name = ?, type = ?, address = ?, phone = ?, email = ?, "
@@ -98,13 +106,31 @@ public class BusinessService {
                 name,
                 type,
                 emptyToNull(request.address()),
-                emptyToNull(request.phone()),
-                emptyToNull(request.email()),
-                emptyToNull(request.gstNumber()),
+                phone,
+                email,
+                gstNumber,
                 currency,
                 currencySymbol,
                 id);
         return get(id);
+    }
+
+    private static void validateRequest(BusinessRequest request) {
+        if (request.name() == null || request.name().isBlank()) {
+            throw new ApiException("Business name is required.", HttpStatus.BAD_REQUEST);
+        }
+        String phoneError = BusinessValidator.validatePhone(request.phone());
+        if (phoneError != null) {
+            throw new ApiException(phoneError, HttpStatus.BAD_REQUEST);
+        }
+        String emailError = BusinessValidator.validateEmail(request.email());
+        if (emailError != null) {
+            throw new ApiException(emailError, HttpStatus.BAD_REQUEST);
+        }
+        String gstError = BusinessValidator.validateGstin(request.gstNumber());
+        if (gstError != null) {
+            throw new ApiException(gstError, HttpStatus.BAD_REQUEST);
+        }
     }
 
     @Transactional

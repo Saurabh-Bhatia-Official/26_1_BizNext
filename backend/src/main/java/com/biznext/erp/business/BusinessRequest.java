@@ -1,8 +1,6 @@
 package com.biznext.erp.business;
 
-import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 
@@ -17,13 +15,14 @@ public record BusinessRequest(
         @Size(max = 1000, message = "Address must not exceed 1000 characters.")
         String address,
 
-        @Pattern(regexp = "^$|^[0-9+\\-() ]{7,20}$", message = "Please enter a valid phone number.")
+        @BusinessFieldConstraint(BusinessFieldConstraint.FieldType.PHONE)
         String phone,
 
-        @Email(message = "Please enter a valid email address.")
+        @BusinessFieldConstraint(BusinessFieldConstraint.FieldType.EMAIL)
         @Size(max = 255, message = "Email must not exceed 255 characters.")
         String email,
 
+        @BusinessFieldConstraint(BusinessFieldConstraint.FieldType.GSTIN)
         @Size(max = 255, message = "GST number must not exceed 255 characters.")
         String gstNumber,
 

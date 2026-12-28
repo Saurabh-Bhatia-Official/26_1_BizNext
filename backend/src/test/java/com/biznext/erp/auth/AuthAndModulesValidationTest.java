@@ -8,6 +8,9 @@ import com.biznext.erp.accounts.JournalEntryRequest;
 import com.biznext.erp.accounts.JournalEntryService;
 import com.biznext.erp.accounts.JournalLineRequest;
 import com.biznext.erp.accounts.LedgerEntryRepository;
+import com.biznext.erp.business.BusinessRequest;
+import com.biznext.erp.business.BusinessService;
+import com.biznext.erp.business.BusinessValidator;
 import com.biznext.erp.discounts.CustomerDiscountRequest;
 import com.biznext.erp.discounts.DiscountService;
 import com.biznext.erp.inventory.InventoryMovementService;
@@ -197,5 +200,75 @@ class AuthAndModulesValidationTest {
         Map<String, Object> updated = authService.updateUser(
                 1L, new UpdateUserRequest("Amrut", "shared@gmail.com", null, "owner", true));
         assertEquals(1L, updated.get("id"));
+    }
+
+    @Test
+    void businessValidatorAndService_shouldValidatePhoneEmailAndGstinOnCreateAndUpdate() {
+        // Phone cases
+        assertNotNull(BusinessValidator.validatePhone(""));
+        assertNotNull(BusinessValidator.validatePhone("   "));
+        assertNotNull(BusinessValidator.validatePhone("98765abc10"));
+        assertNotNull(BusinessValidator.validatePhone("98765 43210"));
+        assertNotNull(BusinessValidator.validatePhone("+919876543210"));
+        assertNotNull(BusinessValidator.validatePhone("987654321"));
+        assertNotNull(BusinessValidator.validatePhone("98765432101"));
+        assertNotNull(BusinessValidator.validatePhone("5876543210"));
+        assertNull(BusinessValidator.validatePhone("9876543210"));
+        assertNull(BusinessValidator.validatePhone("6000000000"));
+
+        // Email cases
+        assertNotNull(BusinessValidator.validateEmail(""));
+        assertNotNull(BusinessValidator.validateEmail("abc@"));
+        assertNotNull(BusinessValidator.validateEmail("abc.com"));
+        assertNotNull(BusinessValidator.validateEmail("abc@gmail"));
+        assertNull(BusinessValidator.validateEmail("billing@company.com"));
+
+        // GSTIN cases
+        assertNotNull(BusinessValidator.validateGstin(""));
+        assertNotNull(BusinessValidator.validateGstin("27AAPFU0939F1Z")); // 14 chars
+        assertNotNull(BusinessValidator.validateGstin("27AAPFU0939F1ZV1")); // 16 chars
+        assertNotNull(BusinessValidator.validateGstin("00AAPFU0939F1ZV")); // invalid state code
+        assertNotNull(BusinessValidator.validateGstin("27123450939F1ZV")); // invalid PAN
+        assertNotNull(BusinessValidator.validateGstin("27AAPFU0939F0ZV")); // invalid entity number 0
+        assertNotNull(BusinessValidator.validateGstin("27AAPFU0939F1A5")); // invalid default char (not Z)
+        assertNotNull(BusinessValidator.validateGstin("27AAPFU0939F1Z0")); // invalid checksum
+        assertNull(BusinessValidator.validateGstin("27AAPFU0939F1ZV")); // valid GSTIN
+
+        // Service-layer enforcement on create & update
+        BusinessService service = new BusinessService(jdbc);
+        BusinessRequest invalidPhoneReq = new BusinessRequest(
+                "Biz", "Retail Shop", "Addr", "12345", "billing@biz.com", "27AAPFU0939F1ZV", "INR", "₹", null);
+        assertEquals(HttpStatus.BAD_REQUEST,
+                assertThrows(ApiException.class, () -> service.create(invalidPhoneReq)).getStatus());
+        assertEquals(HttpStatus.BAD_REQUEST,
+                assertThrows(ApiException.class, () -> service.update(1L, invalidPhoneReq)).getStatus());
+
+        BusinessRequest invalidGstReq = new BusinessRequest(
+                "Biz", "Retail Shop", "Addr", "9876543210", "billing@biz.com", "27AAPFU0939F1Z0", "INR", "₹", null);
+        assertEquals(HttpStatus.BAD_REQUEST,
+                assertThrows(ApiException.class, () -> service.create(invalidGstReq)).getStatus());
+        assertEquals(HttpStatus.BAD_REQUEST,
+                assertThrows(ApiException.class, () -> service.update(1L, invalidGstReq)).getStatus());
+
+        // Valid create saves and returns created record
+        when(jdbc.queryForObject(
+                contains("INSERT INTO businesses"),
+                eq(Number.class),
+                eq("Biz"), eq("Retail Shop"), eq("Addr"),
+                eq("9876543210"), eq("billing@biz.com"), eq("27AAPFU0939F1ZV"),
+                eq("INR"), eq("₹"), isNull()))
+                .thenReturn(10L);
+        when(jdbc.queryForList("SELECT * FROM businesses WHERE id = ?", 10L))
+                .thenReturn(List.of(Map.of(
+                        "id", 10L,
+                        "name", "Biz",
+                        "phone", "9876543210",
+                        "email", "billing@biz.com",
+                        "gst_number", "27AAPFU0939F1ZV"
+                )));
+
+        Map<String, Object> created = service.create(new BusinessRequest(
+                "Biz", "Retail Shop", "Addr", "9876543210", "billing@biz.com", "27aapfu0939f1zv", "INR", "₹", null));
+        assertEquals("27AAPFU0939F1ZV", created.get("gst_number"));
     }
 }

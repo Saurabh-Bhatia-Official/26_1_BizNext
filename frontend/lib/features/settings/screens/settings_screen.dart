@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/providers/theme_provider.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../auth/providers/auth_provider.dart';
+import '../../auth/repositories/auth_repository.dart';
 import '../../../core/services/backup_service.dart';
 import '../../../core/database/database_helper.dart';
 import '../../../core/providers/notification_provider.dart';
@@ -119,40 +120,91 @@ class SettingsScreen extends ConsumerWidget {
                   value: business?.name ?? 'Not set',
                   icon: Icons.business_rounded,
                   onTap: !rbac.isOwnerOrAdmin ? null : () => _showEditDialog(context, ref, 'Business Name', business?.name ?? '', (v) async {
-                    if (business == null) return;
-                    final success = await ref.read(authProvider.notifier).updateActiveBusiness(business.copyWith(name: v));
+                    if (business == null) return true;
+                    final success = await ref.read(authProvider.notifier).updateActiveBusiness(
+                      business.copyWith(name: v),
+                      validatePhone: false,
+                      validateEmail: false,
+                      validateGst: false,
+                    );
                     if (success) AppAlert.success(ref, 'Business name updated');
+                    return success;
                   }),
                 ),
                 _SettingsTile(
                   label: 'GST Number',
                   value: business?.gstNumber ?? 'Not provided',
                   icon: Icons.receipt_long_rounded,
-                  onTap: !rbac.isOwnerOrAdmin ? null : () => _showEditDialog(context, ref, 'GST Number', business?.gstNumber ?? '', (v) async {
-                    if (business == null) return;
-                    final success = await ref.read(authProvider.notifier).updateActiveBusiness(business.copyWith(gstNumber: v));
-                    if (success) AppAlert.success(ref, 'GST Number updated');
-                  }),
+                  onTap: !rbac.isOwnerOrAdmin ? null : () => _showEditDialog(
+                    context,
+                    ref,
+                    'GST Number',
+                    business?.gstNumber ?? '',
+                    (v) async {
+                      if (business == null) return true;
+                      final normalized = AuthRepository.normalizeGstin(v);
+                      final success = await ref.read(authProvider.notifier).updateActiveBusiness(
+                        business.copyWith(gstNumber: normalized),
+                        validatePhone: false,
+                        validateEmail: false,
+                        validateGst: true,
+                      );
+                      if (success) {
+                        AppAlert.success(ref, 'GST Number updated');
+                      } else {
+                        AppAlert.error(ref, ref.read(authProvider).error ?? 'Please enter a valid 15-character GSTIN.');
+                      }
+                      return success;
+                    },
+                    hintText: 'e.g. 27AAPFU0939F1ZV',
+                    textCapitalization: TextCapitalization.characters,
+                    validator: AuthRepository.validateGstin,
+                  ),
                 ),
                 _SettingsTile(
                   label: 'Business Address',
                   value: business?.address ?? 'Not set',
                   icon: Icons.location_on_rounded,
                   onTap: !rbac.isOwnerOrAdmin ? null : () => _showEditDialog(context, ref, 'Business Address', business?.address ?? '', (v) async {
-                    if (business == null) return;
-                    final success = await ref.read(authProvider.notifier).updateActiveBusiness(business.copyWith(address: v));
+                    if (business == null) return true;
+                    final success = await ref.read(authProvider.notifier).updateActiveBusiness(
+                      business.copyWith(address: v),
+                      validatePhone: false,
+                      validateEmail: false,
+                      validateGst: false,
+                    );
                     if (success) AppAlert.success(ref, 'Address updated successfully');
+                    return success;
                   }),
                 ),
                 _SettingsTile(
                   label: 'Phone',
                   value: business?.phone ?? 'Not set',
                   icon: Icons.phone_rounded,
-                  onTap: !rbac.isOwnerOrAdmin ? null : () => _showEditDialog(context, ref, 'Phone', business?.phone ?? '', (v) async {
-                    if (business == null) return;
-                    final success = await ref.read(authProvider.notifier).updateActiveBusiness(business.copyWith(phone: v));
-                    if (success) AppAlert.success(ref, 'Phone number updated');
-                  }),
+                  onTap: !rbac.isOwnerOrAdmin ? null : () => _showEditDialog(
+                    context,
+                    ref,
+                    'Phone',
+                    business?.phone ?? '',
+                    (v) async {
+                      if (business == null) return true;
+                      final success = await ref.read(authProvider.notifier).updateActiveBusiness(
+                        business.copyWith(phone: v),
+                        validatePhone: true,
+                        validateEmail: false,
+                        validateGst: false,
+                      );
+                      if (success) {
+                        AppAlert.success(ref, 'Phone number updated');
+                      } else {
+                        AppAlert.error(ref, ref.read(authProvider).error ?? 'Please enter a valid 10-digit Indian mobile number.');
+                      }
+                      return success;
+                    },
+                    hintText: 'e.g. 9876543210',
+                    keyboardType: TextInputType.phone,
+                    validator: AuthRepository.validateIndianPhone,
+                  ),
                 ),
               ],
             ),
@@ -676,23 +728,49 @@ class SettingsScreen extends ConsumerWidget {
     );
   }
 
-  void _showEditDialog(BuildContext context, WidgetRef ref, String title, String current, Function(String) onSave) {
+  void _showEditDialog(
+    BuildContext context,
+    WidgetRef ref,
+    String title,
+    String current,
+    Future<bool> Function(String) onSave, {
+    String? hintText,
+    TextInputType? keyboardType,
+    TextCapitalization textCapitalization = TextCapitalization.none,
+    String? Function(String?)? validator,
+  }) {
+    final formKey = GlobalKey<FormState>();
     final ctrl = TextEditingController(text: current);
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text('Edit $title'),
-        content: TextField(
-          controller: ctrl,
-          decoration: InputDecoration(hintText: 'Enter new $title'),
-          autofocus: true,
+        content: Form(
+          key: formKey,
+          autovalidateMode: AutovalidateMode.onUserInteraction,
+          child: TextFormField(
+            controller: ctrl,
+            keyboardType: keyboardType,
+            textCapitalization: textCapitalization,
+            validator: validator,
+            decoration: InputDecoration(
+              hintText: hintText ?? 'Enter new $title',
+              errorMaxLines: 2,
+            ),
+            autofocus: true,
+          ),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
           ElevatedButton(
-            onPressed: () {
-              onSave(ctrl.text.trim());
-              Navigator.pop(ctx);
+            onPressed: () async {
+              if (!(formKey.currentState?.validate() ?? true)) {
+                return;
+              }
+              final saved = await onSave(ctrl.text.trim());
+              if (saved && ctx.mounted) {
+                Navigator.pop(ctx);
+              }
             },
             child: const Text('Save'),
           ),

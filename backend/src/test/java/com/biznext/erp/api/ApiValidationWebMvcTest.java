@@ -622,4 +622,111 @@ class ApiValidationWebMvcTest {
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.message").value("Mobile number already exists."));
     }
+
+    @Test
+    void businessCreateAndUpdateShouldValidatePhoneEmailAndGstin() throws Exception {
+        // 1. Empty fields rejected
+        mockMvc.perform(post("/api/businesses")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "Apex Traders",
+                                  "phone": "",
+                                  "email": "",
+                                  "gstNumber": ""
+                                }
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.phone").value("Phone number is required."))
+                .andExpect(jsonPath("$.fieldErrors.email").value("Official email address is required."))
+                .andExpect(jsonPath("$.fieldErrors.gstNumber").value("GST number is required."));
+
+        // 2. Invalid phone (alphabets, <10 digits, >10 digits, invalid start digit) & invalid email & invalid GSTIN
+        mockMvc.perform(post("/api/businesses")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "Apex Traders",
+                                  "phone": "98765abc10",
+                                  "email": "abc@gmail",
+                                  "gstNumber": "27AAPFU0939F1Z"
+                                }
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.phone").exists())
+                .andExpect(jsonPath("$.fieldErrors.email").value("Please enter a valid email address."))
+                .andExpect(jsonPath("$.fieldErrors.gstNumber").value("GST number must be exactly 15 characters."));
+
+        mockMvc.perform(put("/api/businesses/1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "Apex Traders",
+                                  "phone": "5876543210",
+                                  "email": "abc.com",
+                                  "gstNumber": "27AAPFU0939F1Z0"
+                                }
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.phone").exists())
+                .andExpect(jsonPath("$.fieldErrors.email").value("Please enter a valid email address."))
+                .andExpect(jsonPath("$.fieldErrors.gstNumber").value("GSTIN checksum is invalid. Please check the number."));
+
+        mockMvc.perform(put("/api/businesses/1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "Apex Traders",
+                                  "phone": "98765432101",
+                                  "email": "abc@",
+                                  "gstNumber": "00AAPFU0939F1ZV"
+                                }
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.phone").exists())
+                .andExpect(jsonPath("$.fieldErrors.email").exists())
+                .andExpect(jsonPath("$.fieldErrors.gstNumber").value("GSTIN contains an invalid Indian state code."));
+
+        // 3. Valid payload succeeds for both create and update
+        when(businessService.create(any())).thenReturn(Map.of(
+                "id", 1L,
+                "name", "Apex Traders",
+                "phone", "9876543210",
+                "email", "billing@apextraders.com",
+                "gst_number", "27AAPFU0939F1ZV"
+        ));
+        when(businessService.update(eq(1L), any())).thenReturn(Map.of(
+                "id", 1L,
+                "name", "Apex Traders",
+                "phone", "8876543210",
+                "email", "billing@apextraders.com",
+                "gst_number", "27AAPFU0939F1ZV"
+        ));
+
+        mockMvc.perform(post("/api/businesses")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "Apex Traders",
+                                  "phone": "9876543210",
+                                  "email": "billing@apextraders.com",
+                                  "gstNumber": "27AAPFU0939F1ZV"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.gst_number").value("27AAPFU0939F1ZV"));
+
+        mockMvc.perform(put("/api/businesses/1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "Apex Traders",
+                                  "phone": "8876543210",
+                                  "email": "billing@apextraders.com",
+                                  "gstNumber": "27AAPFU0939F1ZV"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.phone").value("8876543210"));
+    }
 }

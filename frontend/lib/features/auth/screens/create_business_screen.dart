@@ -7,6 +7,7 @@ import '../../../core/constants/app_constants.dart';
 import '../../../core/theme/app_theme.dart';
 import '../models/business_model.dart';
 import '../providers/auth_provider.dart';
+import '../repositories/auth_repository.dart';
 import '../../../core/widgets/searchable_dropdown.dart';
 
 class CreateBusinessScreen extends ConsumerStatefulWidget {
@@ -61,7 +62,7 @@ class _CreateBusinessScreenState extends ConsumerState<CreateBusinessScreen> {
       address: _addressCtrl.text.trim(),
       phone: _phoneCtrl.text.trim(),
       email: _emailCtrl.text.trim(),
-      gstNumber: _gstCtrl.text.trim(),
+      gstNumber: AuthRepository.normalizeGstin(_gstCtrl.text),
     );
 
     bool success;
@@ -75,6 +76,13 @@ class _CreateBusinessScreenState extends ConsumerState<CreateBusinessScreen> {
     if (success && mounted) {
       ref.invalidate(userBusinessesProvider);
       Navigator.pop(context);
+    } else if (!success && mounted) {
+      final errorMsg = ref.read(authProvider).error;
+      if (errorMsg != null && errorMsg.isNotEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(errorMsg), backgroundColor: AppColors.error),
+        );
+      }
     }
   }
 
@@ -160,6 +168,7 @@ class _CreateBusinessScreenState extends ConsumerState<CreateBusinessScreen> {
             padding: EdgeInsets.symmetric(horizontal: isPhone ? 14 : 24, vertical: isPhone ? 16 : 24),
             child: Form(
               key: _formKey,
+              autovalidateMode: AutovalidateMode.onUserInteraction,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -195,9 +204,11 @@ class _CreateBusinessScreenState extends ConsumerState<CreateBusinessScreen> {
                         controller: _phoneCtrl,
                         label: 'Primary Phone Number',
                         icon: Icons.phone_rounded,
-                        hint: 'e.g. +91 98765 43210',
+                        hint: 'e.g. 9876543210',
+                        keyboardType: TextInputType.phone,
                         isDark: isDark,
                         isPhone: isPhone,
+                        validator: AuthRepository.validateIndianPhone,
                       ),
                       SizedBox(height: isPhone ? 14 : 20),
                       _AuthInput(
@@ -205,8 +216,13 @@ class _CreateBusinessScreenState extends ConsumerState<CreateBusinessScreen> {
                         label: 'Official Email Address',
                         icon: Icons.email_rounded,
                         hint: 'e.g. billing@company.com',
+                        keyboardType: TextInputType.emailAddress,
                         isDark: isDark,
                         isPhone: isPhone,
+                        validator: (v) => AuthRepository.validateEmail(
+                          v,
+                          emptyMessage: 'Official email address is required.',
+                        ),
                       ),
                       SizedBox(height: isPhone ? 14 : 20),
                       _AuthInput(
@@ -230,9 +246,11 @@ class _CreateBusinessScreenState extends ConsumerState<CreateBusinessScreen> {
                         controller: _gstCtrl,
                         label: 'GST Identification Number (GSTIN)',
                         icon: Icons.receipt_long_rounded,
-                        hint: 'e.g. 27AAAAA0000A1Z5 (Optional)',
+                        hint: 'e.g. 27AAPFU0939F1ZV',
+                        textCapitalization: TextCapitalization.characters,
                         isDark: isDark,
                         isPhone: isPhone,
+                        validator: AuthRepository.validateGstin,
                       ),
                     ],
                   ),
@@ -363,6 +381,8 @@ class _AuthInput extends StatelessWidget {
   final int maxLines;
   final bool isDark;
   final bool isPhone;
+  final TextInputType? keyboardType;
+  final TextCapitalization textCapitalization;
   final String? Function(String?)? validator;
 
   const _AuthInput({
@@ -373,6 +393,8 @@ class _AuthInput extends StatelessWidget {
     required this.isDark,
     this.isPhone = false,
     this.maxLines = 1,
+    this.keyboardType,
+    this.textCapitalization = TextCapitalization.none,
     this.validator,
   });
 
@@ -394,7 +416,8 @@ class _AuthInput extends StatelessWidget {
         TextFormField(
           controller: controller,
           maxLines: maxLines,
-          keyboardType: maxLines > 1 ? TextInputType.multiline : TextInputType.text,
+          keyboardType: maxLines > 1 ? TextInputType.multiline : (keyboardType ?? TextInputType.text),
+          textCapitalization: textCapitalization,
           textInputAction: maxLines > 1 ? null : TextInputAction.next,
           validator: validator,
           style: TextStyle(
@@ -403,6 +426,7 @@ class _AuthInput extends StatelessWidget {
           ),
           decoration: InputDecoration(
             hintText: hint,
+            errorMaxLines: 2,
             hintStyle: TextStyle(
               color: isDark ? Colors.white.withValues(alpha: 0.25) : const Color(0xFF94A3B8),
               fontSize: 14,
@@ -421,6 +445,14 @@ class _AuthInput extends StatelessWidget {
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(14),
               borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
+            ),
+            errorBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: const BorderSide(color: AppColors.error),
+            ),
+            focusedErrorBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: const BorderSide(color: AppColors.error, width: 1.5),
             ),
           ),
         ),
